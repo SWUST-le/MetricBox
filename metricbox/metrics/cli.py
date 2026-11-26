@@ -16,6 +16,28 @@ def json_safe(value):
     return value
 
 
+def save_result(result, args, used_paths):
+    text = json.dumps(json_safe(result), ensure_ascii=False, indent=2, allow_nan=False)
+    destinations = [path for path in (args.output, args.xlsx) if path is not None]
+    if args.xlsx and args.xlsx.suffix.lower() != ".xlsx":
+        raise ValueError("--xlsx 文件须使用 .xlsx 扩展名")
+    if args.output and args.output.suffix.lower() not in (".json", ".xlsx"):
+        raise ValueError("--output 文件须使用 .json 或 .xlsx 扩展名")
+    if len({path.resolve() for path in destinations}) != len(destinations):
+        raise ValueError("JSON 与 Excel 输出路径不能重复")
+    for path in destinations:
+        if path.resolve() in {item.resolve() for item in used_paths}:
+            raise ValueError("结果文件不能覆盖输入文件")
+    for path in destinations:
+        if path.suffix.lower() == ".xlsx":
+            from .excel import write_xlsx
+            write_xlsx(json_safe(result), path)
+    if args.output and args.output.suffix.lower() == ".json":
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + "\n", encoding="utf-8")
+    print(text, flush=True)
+
+
 def image_files(path):
     if not path.exists():
         raise ValueError(f"输入不存在：{path}")
@@ -107,25 +129,7 @@ def main(kind, argv=None):
         result["settings"] = {key: getattr(args, key) for key in ("data_range", "threshold") if hasattr(args, key)}
         result["inputs"] = {key: str(getattr(args, key).resolve()) for key in ("pred", "target", "image")
                             if getattr(args, key, None) is not None}
-        text = json.dumps(json_safe(result), ensure_ascii=False, indent=2, allow_nan=False)
-        destinations = [path for path in (args.output, args.xlsx) if path is not None]
-        if args.xlsx and args.xlsx.suffix.lower() != ".xlsx":
-            raise ValueError("--xlsx 文件须使用 .xlsx 扩展名")
-        if args.output and args.output.suffix.lower() not in (".json", ".xlsx"):
-            raise ValueError("--output 文件须使用 .json 或 .xlsx 扩展名")
-        if len({path.resolve() for path in destinations}) != len(destinations):
-            raise ValueError("JSON 与 Excel 输出路径不能重复")
-        for path in destinations:
-            if path.resolve() in {item.resolve() for item in used_paths}:
-                raise ValueError("结果文件不能覆盖输入文件")
-        for path in destinations:
-            if path.suffix.lower() == ".xlsx":
-                from .excel import write_xlsx
-                write_xlsx(json_safe(result), path)
-        if args.output and args.output.suffix.lower() == ".json":
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(text + "\n", encoding="utf-8")
-        print(text, flush=True)
+        save_result(result, args, used_paths)
     except ImportError as exc:
         parser.error(f"缺少指标依赖，请在所选 Python 环境安装：python -m pip install -r requirements-metrics.txt（{exc}）")
     except (ValueError, OSError) as exc:

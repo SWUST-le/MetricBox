@@ -345,7 +345,7 @@ class MetricBoxApp:
         try:
             job = prepare_image_job(panel.kind, panel.original.get(), panel.processed.get(), panel.output.get(),
                                     panel.threshold.get(), panel.data_range.get(), self.store.path.parent / "results", template,
-                                    output_format=panel.output_format.get())
+                                    output_format=panel.output_format.get(), source_b=panel.source_b.get())
         except ValueError as exc:
             messagebox.showerror("无法计算", str(exc), parent=self.root)
             return
@@ -410,9 +410,10 @@ class MetricBoxApp:
                         if self._image_xlsx is not None and not self._image_xlsx.is_file():
                             raise ValueError("Excel 文件未生成")
                         paths = str(self._image_output) if self._image_xlsx is None else f"{self._image_xlsx}\n配套 JSON：{self._image_output}"
-                        summary = "\n".join(f"{key}: {value}" for key, value in result.get("mean_per_image", {}).items())
+                        summary = "\n".join(f"{key}: {value}" for key, value in result.get("summary", result.get("mean_per_image", {})).items())
+                        summary_label = "数据集指标" if "summary" in result else "逐图指标平均值"
                         self.set_text(self.image_results, f"计算完成，共 {result['count']} 张图像\n结果文件：{paths}\n\n"
-                                      f"逐图指标平均值\n{summary}\n\n详细结果\n{json.dumps(result, ensure_ascii=False, indent=2)}")
+                                      f"{summary_label}\n{summary}\n\n详细结果\n{json.dumps(result, ensure_ascii=False, indent=2)}")
                         self.tabs.select(self.image_results.master.master)
                         self.status_var.set(f"计算完成，结果已保存：{self._image_xlsx or self._image_output}")
                     except (OSError, ValueError, KeyError) as exc:

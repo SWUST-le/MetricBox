@@ -6,6 +6,10 @@ from .models import ScriptEntry
 
 def builtin_entries():
     definitions = [
+        ("detection", "目标检测：AP / mAP / Precision / Recall / F1", "目标检测", ["AP50", "AP75", "mAP50_95", "Precision", "Recall", "F1"],
+         'XYXY 框 JSON 列表。参数：["--pred", "pred.json", "--target", "target.json"]。101 点 AP；IoU 0.50:0.05:0.95，不支持 crowd/ignore/面积分组，不是完整 COCO 官方评估。详见 README。'),
+        ("fusion_pair", "双源融合：AG / MI / CC / SCD / SSIM", "图像融合", ["EN", "SD", "SF", "AG", "MI", "CC", "SCD", "SSIM"],
+         '三路 8 位灰度图/配对目录。参数：["--image", "融合图路径", "--source-a", "源图A路径", "--source-b", "源图B路径"]。源图需配准、尺寸一致，至少 11×11。常量图的相关系数无定义时输出 null。'),
         ("quality", "图像质量：MAE / MSE / RMSE / PSNR / SSIM", "图像质量", ["MAE", "MSE", "RMSE", "PSNR", "SSIM"],
          '配对图像或目录。真实数据参数：["--pred", "预测路径", "--target", "真值路径"]。SSIM 使用 11×11 高斯窗口，RGB 按通道平均；默认动态范围 255。'),
         ("segmentation", "二值分割：IoU / Dice / Precision / Recall", "图像分割", ["IoU", "Dice", "Precision", "Recall", "F1", "Specificity", "Accuracy"],

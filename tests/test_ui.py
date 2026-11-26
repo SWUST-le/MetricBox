@@ -208,17 +208,42 @@ class DesktopFlowTests(unittest.TestCase):
         self.assertFalse(self.app.store.path.exists())
         dialog.destroy()
 
+    def test_new_detection_and_two_source_fusion_forms(self):
+        import numpy as np
+        from PIL import Image
+        from metricbox.config import APP_DIR
+        panel = self.app.image_panel
+        panel.task.set("目标检测（JSON 框标注）")
+        panel.original.set(str(APP_DIR / "examples/detection_target.json"))
+        panel.processed.set(str(APP_DIR / "examples/detection_pred.json"))
+        panel.run_button.invoke()
+        output = self.app._image_output
+        self.finish_image_job()
+        result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertAlmostEqual(result["summary"]["mAP50"], 51 / 101)
+        self.assertIn("数据集指标", self.app.image_results.get("1.0", "end"))
+        panel.task.set("双源融合（源图 A / B 与融合图）")
+        image = self.base / "融合图.png"
+        Image.fromarray(np.arange(256, dtype=np.uint8).reshape(16, 16)).save(image)
+        panel.original.set(str(image))
+        panel.processed.set(str(image))
+        panel.source_b.set(str(image))
+        panel.run_button.invoke()
+        output = self.app._image_output
+        self.finish_image_job()
+        self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["mean_per_image"]["MI"], 16)
+
     def test_import_builtins_preserves_edits_and_runs_demo(self):
         self.app.builtin_button.invoke()
         self.root.update()
-        self.assertEqual(len(self.app.store.entries), 4)
+        self.assertEqual(len(self.app.store.entries), 6)
         entry = next(item for item in self.app.store.entries if "PSNR" in item.tags)
         entry.description = "用户的配置说明"
         self.app.save_entry(entry)
         self.app.builtin_button.invoke()
-        self.assertEqual(len(self.app.store.entries), 4)
+        self.assertEqual(len(self.app.store.entries), 6)
         self.assertEqual(self.app.selected_entry().description, "用户的配置说明")
-        self.assertEqual(len(ScriptStore(self.app.store.path).load()), 4)
+        self.assertEqual(len(ScriptStore(self.app.store.path).load()), 6)
         self.app.run_button.invoke()
         deadline = time.monotonic() + 15
         while self.app.active_entry is not None and time.monotonic() < deadline:

@@ -29,9 +29,76 @@ Windows 也可以双击 `start.bat`。如果希望使用指定环境启动工具
 - 为每个脚本单独指定 Python 解释器、工作目录和命令行参数。
 - Python 脚本在独立进程中运行；异步显示标准输出、错误输出与退出码，可停止、保存日志。
 - 移除记录时保留原始脚本文件。
-- 点击“添加常用指标”导入四组内置计算脚本，重复添加不会覆盖已有配置。
+- 点击“添加常用指标”导入六组内置计算脚本，重复添加不会覆盖已有配置。
 
 ## 常用指标
+
+### v0.5.0：目标检测与双源融合
+
+本次维护新增 `builtin_scripts/detection.py` 和 `builtin_scripts/fusion_pair.py`，
+保留原有分类、图像质量、二值分割与单图融合统计。点击 **添加常用指标** 可导入新增脚本，
+重复导入不会覆盖已有脚本配置。“图像输入与计算”页签也新增对应选项，支持直接选择路径，
+自动保存 Excel 与 JSON；检测结果按数据集汇总，Excel 另有“逐类检测”明细。
+
+**目标检测（边界框）**
+
+```powershell
+python builtin_scripts/detection.py --pred examples/detection_pred.json --target examples/detection_target.json --output data/detection.json --xlsx data/detection.xlsx
+```
+
+两份输入均为 JSON 对象列表。真值记录格式：
+
+```json
+[{"image_id": "image_001", "class_id": 0, "bbox": [10, 20, 40, 60]}]
+```
+
+预测记录增加 `score` 字段：
+
+```json
+[{"image_id": "image_001", "class_id": 0, "bbox": [10, 20, 40, 60], "score": 0.9}]
+```
+
+- `bbox` 为非负连续坐标 `[xmin, ymin, xmax, ymax]`，宽高须为正，面积不加 1。
+  预测与真值使用相同坐标尺度和图像标识。`image_id` 是整数或非空字符串，整数 `1` 与字符串 `"1"` 不同；
+  `class_id` 是非负整数，`score` 在 `[0,1]` 内。仅接受示例字段，不直接接受 COCO/YOLO 原始标注。
+- 同类别、同图像内，按置信度从高到低对尚未匹配的真值框贪心匹配；一个真值最多匹配一次。
+  框重叠比例使用 IoU，预测框不做额外 NMS。重复框计为 FP，漏检计为 FN。
+- 输出每类 AP50、AP75、AP50_95，以及类别平均 mAP50、mAP75、mAP50_95。
+  AP 使用 101 个召回率点的插值精度平均，IoU 取 `0.50:0.05:0.95`，数值范围为 `[0,1]`。
+- Precision/Recall/F1 在 IoU=0.5、置信度阈值默认 0.5 下计算；命令行 `--confidence` 可调整阈值。
+  **AP 始终使用全部预测，不受该置信度阈值过滤。** 无预测的真值类 AP=0；真值列表整体为空时报错。
+  没有真值的预测类 AP=null，不纳入 mAP，但其误报计入整体 P/R/F1。
+- 这是全尺寸、全预测框的通用评估约定，**不是完整 COCO 官方评估**：未实现 crowd/ignore、面积分组、
+  maxDets 截断等行为。对比论文/榜单前必须统一协议。
+  官方协议参考：[COCO 检测评估说明](https://github.com/cocodataset/cocodataset.github.io/blob/master/dataset/detection-eval.htm)。
+- 仓库示例包含一次正确检测、一次重复框和一处漏检，预期 mAP50=`51/101`、Precision=0.5、Recall=0.5。
+
+**双源图像融合**
+
+```powershell
+python builtin_scripts/fusion_pair.py --image E:/fused --source-a E:/infrared --source-b E:/visible --output data/fusion_pair.json --xlsx data/fusion_pair.xlsx
+```
+
+界面中，原始图像栏填源图 A、处理后图像栏填融合图，新增的源图 B 栏填第二张源图。
+三路必须全部为单文件，或全部为按相同相对路径、完整文件名严格配对的目录。
+只接受已配准、尺寸相同的 8 位灰度图，高宽至少 11；不自动变换、归一化或转灰度。
+
+除 EN、SD、SF 外新增以下指标，逐图保留并给出等权平均：
+
+| 指标 | 本项目计算约定 |
+| --- | --- |
+| AG | 在共同的 `(H-1)×(W-1)` 区域，取 `sqrt((水平前向差分²+垂直前向差分²)/2)` 的均值 |
+| MI_A、MI_B、MI | 256-bin 离散联合直方图、log2，`MI = I(A,F) + I(B,F)` |
+| CC_A、CC_B、CC | Pearson 相关系数，`CC = (corr(A,F)+corr(B,F))/2` |
+| SCD | `corr(F-B,A) + corr(F-A,B)` |
+| SSIM_A、SSIM_B、SSIM_mean | 沿用图像质量的 11×11 高斯窗口 SSIM，取两个源图分数的均值 |
+
+常量图或常量差分使相关系数分母为零时返回 `null`（Excel 中为空白），并令对应平均值为 `null`，
+不丢弃样本、不替换成零。指标定义和实现位于 `metricbox/metrics/fusion_pair.py`。
+这些指标衡量的方面不同，不能用单一分数替代实际视觉或下游任务评估。
+
+两个新增脚本均支持 `--demo`，用于验证环境；带真实输入时禁止同时使用演示参数。
+统一输出逻辑已从 CLI 提取为公共函数，新增脚本也具备输入文件保护与相同的 JSON/Excel 导出行为。
 
 ### 在界面中选择图像直接计算
 
@@ -72,7 +139,7 @@ Windows 也可以双击 `start.bat`。如果希望使用指定环境启动工具
 python builtin_scripts/quality.py --pred E:/results --target E:/ground_truth --output E:/reports/quality.xlsx
 ```
 
-同时保留两种格式（也适用于其他三组内置脚本）：
+同时保留两种格式（适用于所有内置指标脚本）：
 
 ```powershell
 python builtin_scripts/quality.py --pred E:/results --target E:/ground_truth --output E:/reports/quality.json --xlsx E:/reports/quality.xlsx
@@ -81,7 +148,7 @@ python builtin_scripts/quality.py --pred E:/results --target E:/ground_truth --o
 
 ### 脚本库与命令行方式
 
-启动后点击搜索框旁的 **添加常用指标**，即可导入下表中的四组脚本。
+启动后点击搜索框旁的 **添加常用指标**，即可导入六组脚本（含下述检测与双源融合）。
 选中后点击 **运行脚本** 可先体验演示；**初始参数 `["--demo"]` 仅使用演示数据，不是你的数据评估结果**。
 评估真实数据时，点击 **编辑**，将参数数组完整替换为对应示例。
 已有脚本、解释器和自定义参数不会被覆盖；从列表移除后可以再次添加。

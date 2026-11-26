@@ -9,6 +9,8 @@ from .theme import PANEL, MUTED
 
 class ImageInputPanel(ttk.Frame):
     TASKS = {"图像质量（原图与处理图对比）": "quality",
+             "目标检测（JSON 框标注）": "detection",
+             "双源融合（源图 A / B 与融合图）": "fusion_pair",
              "二值分割（真值与预测掩膜）": "segmentation",
              "融合图像统计（EN / SD / SF）": "fusion"}
 
@@ -16,6 +18,7 @@ class ImageInputPanel(ttk.Frame):
         super().__init__(parent, style="Panel.TFrame")
         self.task = tk.StringVar(value=next(iter(self.TASKS)))
         self.original = tk.StringVar()
+        self.source_b = tk.StringVar()
         self.processed = tk.StringVar()
         self.output = tk.StringVar()
         self.output_format = tk.StringVar(value="xlsx")
@@ -40,12 +43,13 @@ class ImageInputPanel(ttk.Frame):
         self.run_button.grid(row=0, column=2, columnspan=2, sticky="ew", padx=(6, 0), pady=(0, 6))
         self.original_controls = self._input_row(form, 1, "原始图像 / 参考图", self.original)
         self.original_label = self.original_controls[0]
-        self._input_row(form, 2, "处理后图像", self.processed)
-        ttk.Label(form, text="结果文件（可选）", style="Panel.TLabel").grid(row=3, column=0, sticky="w", padx=(0, 12))
-        ttk.Entry(form, textvariable=self.output).grid(row=3, column=1, sticky="ew", pady=3)
-        ttk.Button(form, text="保存到…", command=self.browse_output).grid(row=3, column=2, columnspan=2, sticky="ew", padx=(6, 0))
+        self.processed_controls = self._input_row(form, 2, "处理后图像", self.processed)
+        self.source_b_controls = self._input_row(form, 3, "源图 B（双源融合）", self.source_b)
+        ttk.Label(form, text="结果文件（可选）", style="Panel.TLabel").grid(row=4, column=0, sticky="w", padx=(0, 12))
+        ttk.Entry(form, textvariable=self.output).grid(row=4, column=1, sticky="ew", pady=3)
+        ttk.Button(form, text="保存到…", command=self.browse_output).grid(row=4, column=2, columnspan=2, sticky="ew", padx=(6, 0))
         options = ttk.Frame(form, style="Panel.TFrame")
-        options.grid(row=4, column=0, columnspan=4, sticky="ew", pady=5)
+        options.grid(row=5, column=0, columnspan=4, sticky="ew", pady=5)
         ttk.Label(options, text="动态范围", style="Panel.TLabel").pack(side="left")
         self.range_input = ttk.Entry(options, textvariable=self.data_range, width=8)
         self.range_input.pack(side="left", padx=(8, 18))
@@ -58,7 +62,7 @@ class ImageInputPanel(ttk.Frame):
         format_box.bind("<<ComboboxSelected>>", self.change_output_format)
         self.output.trace_add("write", lambda *args: self.sync_output_format())
         hint = ttk.Label(form, textvariable=self.hint, background=PANEL, foreground=MUTED, wraplength=650)
-        hint.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(2, 0))
+        hint.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(2, 0))
         canvas.bind("<Configure>", lambda event: (canvas.itemconfigure(window, width=event.width),
                                                    hint.configure(wraplength=max(200, event.width - 35))))
         self.task.trace_add("write", lambda *args: self.update_task())
@@ -81,7 +85,7 @@ class ImageInputPanel(ttk.Frame):
 
     def browse_image(self, variable):
         path = filedialog.askopenfilename(parent=self, title="选择图像", filetypes=[
-            ("图像文件", "*.png *.jpg *.jpeg *.bmp *.tif *.tiff"), ("所有文件", "*.*")])
+            ("JSON 标注" if self.kind == "detection" else "图像文件", "*.json" if self.kind == "detection" else "*.png *.jpg *.jpeg *.bmp *.tif *.tiff"), ("所有文件", "*.*")])
         if path:
             variable.set(path)
 
@@ -110,13 +114,23 @@ class ImageInputPanel(ttk.Frame):
 
     def update_task(self):
         kind = self.kind
+        self.processed_controls[0].configure(text="预测标注 JSON" if kind == "detection" else "融合图像" if kind == "fusion_pair" else "处理后图像")
+        for controls in (self.original_controls, self.processed_controls):
+            controls[2].configure(text="标注…" if kind == "detection" else "图片…")
+            controls[3].configure(state="disabled" if kind == "detection" else "normal")
+        for widget in self.source_b_controls:
+            (widget.grid if kind == "fusion_pair" else widget.grid_remove)()
         for widget in self.original_controls[1:]:
             widget.configure(state="disabled" if kind == "fusion" else "normal")
         self.original_label.configure(text="原始图像（无需填写）" if kind == "fusion" else
+                                      "原始图像 / 源图 A" if kind == "fusion_pair" else
+                                      "真值标注 JSON" if kind == "detection" else
                                       "原始图像 / 真值掩膜" if kind == "segmentation" else "原始图像 / 参考图")
         self.range_input.configure(state="normal" if kind == "quality" else "disabled")
         self.threshold_input.configure(state="normal" if kind == "segmentation" else "disabled")
         self.hint.set({
+            "detection": "原始输入选择真值 JSON，处理后输入选择预测 JSON。XYXY 框；P/R/F1 置信度阈值 0.5、IoU 0.5；AP 使用全部预测。",
+            "fusion_pair": "原始图像栏选择源图 A，处理后图像栏选择融合图，第三栏选择源图 B。三路需同尺寸、8 位灰度且已配准，至少 11×11。",
             "quality": "选择单张图或配对目录。原图作为参考，处理图作为预测；尺寸需一致，SSIM 至少 11×11。结果路径留空时自动保存到 data/results。",
             "segmentation": "原始输入应为真值掩膜，处理后输入为预测掩膜，均需灰度图。0/255 掩膜阈值用 127；0/1 掩膜用 0.5。",
             "fusion": "仅使用处理后的 8 位灰度融合图或目录，计算 EN、SD、SF；原始图像路径不参与该计算。",

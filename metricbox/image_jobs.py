@@ -18,8 +18,8 @@ class ImageJob:
 
 
 def prepare_image_job(kind, original, processed, output, threshold, data_range,
-                      result_dir, template=None, output_format="json"):
-    if kind not in ("quality", "segmentation", "fusion"):
+                      result_dir, template=None, output_format="json", source_b=""):
+    if kind not in ("quality", "segmentation", "fusion", "fusion_pair", "detection"):
         raise ValueError("请选择支持的图像指标")
 
     def input_path(value, label):
@@ -35,6 +35,9 @@ def prepare_image_job(kind, original, processed, output, threshold, data_range,
 
     prediction = input_path(processed, "处理后图像")
     reference = None if kind == "fusion" else input_path(original, "原始图像 / 真值")
+    second_source = input_path(source_b, "源图 B") if kind == "fusion_pair" else None
+    if kind == "detection" and any(not path.is_file() or path.suffix.lower() != ".json" for path in (prediction, reference)):
+        raise ValueError("目标检测需要两份 JSON 标注文件")
     if reference and prediction.is_dir() != reference.is_dir():
         raise ValueError("原始图像与处理后图像必须同时选择单张图片，或同时选择目录")
     if output.strip():
@@ -50,17 +53,21 @@ def prepare_image_job(kind, original, processed, output, threshold, data_range,
             raise ValueError("请选择 JSON 或 Excel 输出格式")
         name = f"{kind}_{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:8]}.{output_format}"
         destination = Path(result_dir).resolve() / name
-    if destination in (prediction, reference) or destination.is_dir():
+    if destination in (prediction, reference, second_source) or destination.is_dir():
         raise ValueError("结果文件不能覆盖输入文件或目录")
     if destination.exists():
         raise ValueError("结果文件已存在，请选择新文件名，避免覆盖历史结果")
     xlsx_output = destination if output_format == "xlsx" else None
     if xlsx_output:
         destination = destination.with_suffix(".json")
-        if destination.exists() or destination in (prediction, reference):
+        if destination.exists() or destination in (prediction, reference, second_source):
             raise ValueError("配套 JSON 文件已存在或与输入重复，请选择新文件名")
     arguments = ["--image", str(prediction)] if kind == "fusion" else [
         "--pred", str(prediction), "--target", str(reference)]
+    if second_source:
+        if second_source.is_dir() != prediction.is_dir():
+            raise ValueError("双源融合三路输入须全部为图片，或全部为目录")
+        arguments = ["--image", str(prediction), "--source-a", str(reference), "--source-b", str(second_source)]
     if kind in ("quality", "segmentation"):
         label, value = ("动态范围", data_range) if kind == "quality" else ("掩膜阈值", threshold)
         try:

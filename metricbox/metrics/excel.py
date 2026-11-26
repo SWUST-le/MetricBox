@@ -59,7 +59,9 @@ def write_xlsx(result, destination):
 
     summary = [["类别", "项目", "值"], ["任务", "task", result["task"]],
                ["任务", "演示数据", result["demo"]], ["任务", "记录数", result["count"]]]
-    if "mean_per_image" in result:
+    if "summary" in result:
+        summary += [["数据集汇总", key, value] for key, value in result["summary"].items()]
+    elif "mean_per_image" in result:
         summary += [["逐图等权平均", key, value] for key, value in result["mean_per_image"].items()]
     else:
         metrics = result["results"][0]["metrics"]
@@ -68,9 +70,10 @@ def write_xlsx(result, destination):
             summary += [[method, key, value] for key, value in metrics[method].items()]
     summary += [["输入", key, value] for key, value in result.get("inputs", {}).items()]
     summary += [["计算参数", key, value] for key, value in result.get("settings", {}).items()]
-    summary += [["说明", "汇总口径", "图像指标为逐图等权平均；不是合并全部像素后的全局指标。"],
+    summary += [["说明", "汇总口径", "检测 AP 先按类别计算后平均；P/R/F1 按数据集累计匹配计数。" if result["task"] == "detection" else "图像指标为逐图等权平均；不是合并全部像素后的全局指标。"],
                 ["说明", "Infinity", "正无穷，例如相同图像的 PSNR；按文本保留，不替换成零。"],
-                ["说明", "结果类型", "本次计算的静态数值，不含随单元格变化而重新计算的公式。"]]
+                ["说明", "结果类型", "本次计算的静态数值，不含随单元格变化而重新计算的公式。"],
+                ["说明", "空白值", "null 导出为空白，表示无定义；不是零，也不按零参与平均。"]]
     sheet("汇总", summary)
     if result["task"] == "classification":
         metrics = result["results"][0]["metrics"]
@@ -80,7 +83,7 @@ def write_xlsx(result, destination):
               [[label, *values] for label, values in zip(metrics["labels"], metrics["confusion_matrix"])])
     else:
         keys = list(result["results"][0]["metrics"])
-        sheet("逐图明细", [["图像文件", *keys]] +
+        sheet("逐类检测" if result["task"] == "detection" else "逐图明细", [["类别" if result["task"] == "detection" else "图像文件", *keys]] +
               [[record["name"], *[record["metrics"][key] for key in keys]] for record in result["results"]])
     destination = Path(destination)
     temporary = None
