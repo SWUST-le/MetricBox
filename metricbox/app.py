@@ -345,7 +345,8 @@ class MetricBoxApp:
         try:
             job = prepare_image_job(panel.kind, panel.original.get(), panel.processed.get(), panel.output.get(),
                                     panel.threshold.get(), panel.data_range.get(), self.store.path.parent / "results", template,
-                                    output_format=panel.output_format.get(), source_b=panel.source_b.get())
+                                    output_format=panel.output_format.get(), source_b=panel.source_b.get(),
+                                    num_classes=panel.num_classes.get(), ignore_label=panel.ignore_label.get(), edge_radius=panel.edge_radius.get())
         except ValueError as exc:
             messagebox.showerror("无法计算", str(exc), parent=self.root)
             return

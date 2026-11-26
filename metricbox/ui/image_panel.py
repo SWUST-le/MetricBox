@@ -9,6 +9,9 @@ from .theme import PANEL, MUTED
 
 class ImageInputPanel(ttk.Frame):
     TASKS = {"图像质量（原图与处理图对比）": "quality",
+             "多类语义分割（类别 ID 图）": "semantic",
+             "边缘检测（预测与真值边缘图）": "edges",
+             "无参考统计（清晰度与曝光）": "no_reference",
              "目标检测（JSON 框标注）": "detection",
              "双源融合（源图 A / B 与融合图）": "fusion_pair",
              "二值分割（真值与预测掩膜）": "segmentation",
@@ -23,6 +26,9 @@ class ImageInputPanel(ttk.Frame):
         self.output = tk.StringVar()
         self.output_format = tk.StringVar(value="xlsx")
         self.threshold = tk.StringVar(value="127")
+        self.num_classes = tk.StringVar(value="2")
+        self.ignore_label = tk.StringVar()
+        self.edge_radius = tk.StringVar(value="1")
         self.data_range = tk.StringVar(value="255")
         self.hint = tk.StringVar()
         canvas = tk.Canvas(self, background=PANEL, highlightthickness=0)
@@ -61,8 +67,16 @@ class ImageInputPanel(ttk.Frame):
         format_box.pack(side="left", padx=8)
         format_box.bind("<<ComboboxSelected>>", self.change_output_format)
         self.output.trace_add("write", lambda *args: self.sync_output_format())
+        self.extra_options = ttk.Frame(form, style="Panel.TFrame")
+        self.extra_options.grid(row=6, column=0, columnspan=4, sticky="ew", pady=5)
+        self.extra_inputs = []
+        for label, variable in (("类别数", self.num_classes), ("忽略标签（可空）", self.ignore_label), ("边缘容差（像素）", self.edge_radius)):
+            ttk.Label(self.extra_options, text=label, style="Panel.TLabel").pack(side="left", padx=(0, 6))
+            widget = ttk.Entry(self.extra_options, textvariable=variable, width=5)
+            widget.pack(side="left", padx=(0, 16))
+            self.extra_inputs.append(widget)
         hint = ttk.Label(form, textvariable=self.hint, background=PANEL, foreground=MUTED, wraplength=650)
-        hint.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(2, 0))
+        hint.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(2, 0))
         canvas.bind("<Configure>", lambda event: (canvas.itemconfigure(window, width=event.width),
                                                    hint.configure(wraplength=max(200, event.width - 35))))
         self.task.trace_add("write", lambda *args: self.update_task())
@@ -114,21 +128,33 @@ class ImageInputPanel(ttk.Frame):
 
     def update_task(self):
         kind = self.kind
-        self.processed_controls[0].configure(text="预测标注 JSON" if kind == "detection" else "融合图像" if kind == "fusion_pair" else "处理后图像")
+        (self.extra_options.grid if kind in ("semantic", "edges") else self.extra_options.grid_remove)()
+        for index, widget in enumerate(self.extra_inputs):
+            widget.configure(state="normal" if (index == 2 and kind == "edges") or (index < 2 and kind == "semantic") else "disabled")
+        processed_labels = {"detection": "预测标注 JSON", "fusion_pair": "融合图像", "semantic": "预测类别 ID 图",
+                            "edges": "预测边缘图", "no_reference": "待评估图像"}
+        self.processed_controls[0].configure(text=processed_labels.get(kind, "处理后图像"))
         for controls in (self.original_controls, self.processed_controls):
             controls[2].configure(text="标注…" if kind == "detection" else "图片…")
             controls[3].configure(state="disabled" if kind == "detection" else "normal")
         for widget in self.source_b_controls:
             (widget.grid if kind == "fusion_pair" else widget.grid_remove)()
         for widget in self.original_controls[1:]:
-            widget.configure(state="disabled" if kind == "fusion" else "normal")
-        self.original_label.configure(text="原始图像（无需填写）" if kind == "fusion" else
+            widget.configure(state="disabled" if kind in ("fusion", "no_reference") else "normal")
+        if kind == "detection":
+            self.original_controls[3].configure(state="disabled")
+        self.original_label.configure(text="原始图像（无需填写）" if kind in ("fusion", "no_reference") else
+                                      "真值类别 ID 图" if kind == "semantic" else
+                                      "真值边缘图" if kind == "edges" else
                                       "原始图像 / 源图 A" if kind == "fusion_pair" else
                                       "真值标注 JSON" if kind == "detection" else
                                       "原始图像 / 真值掩膜" if kind == "segmentation" else "原始图像 / 参考图")
         self.range_input.configure(state="normal" if kind == "quality" else "disabled")
-        self.threshold_input.configure(state="normal" if kind == "segmentation" else "disabled")
+        self.threshold_input.configure(state="normal" if kind in ("segmentation", "edges") else "disabled")
         self.hint.set({
+            "semantic": "输入类别 ID 图（L/P），不要输入 RGB 着色标签。设置类别数；可忽略真值 ID（如 255）。结果按全局混淆矩阵计算。",
+            "edges": "输入已生成的真值与预测边缘图（L）。大于阈值判为边缘；0/1 图设 0.5。容差为欧氏距离像素半径；非一对一 BSDS 协议。",
+            "no_reference": "仅输入待评估的 8 位灰度图或目录，至少 3×3。统计亮度、对比度、清晰度与端点像素比例；不能单独代表视觉质量。",
             "detection": "原始输入选择真值 JSON，处理后输入选择预测 JSON。XYXY 框；P/R/F1 置信度阈值 0.5、IoU 0.5；AP 使用全部预测。",
             "fusion_pair": "原始图像栏选择源图 A，处理后图像栏选择融合图，第三栏选择源图 B。三路需同尺寸、8 位灰度且已配准，至少 11×11。",
             "quality": "选择单张图或配对目录。原图作为参考，处理图作为预测；尺寸需一致，SSIM 至少 11×11。结果路径留空时自动保存到 data/results。",

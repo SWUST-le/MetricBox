@@ -18,8 +18,9 @@ class ImageJob:
 
 
 def prepare_image_job(kind, original, processed, output, threshold, data_range,
-                      result_dir, template=None, output_format="json", source_b=""):
-    if kind not in ("quality", "segmentation", "fusion", "fusion_pair", "detection"):
+                      result_dir, template=None, output_format="json", source_b="",
+                      num_classes="2", ignore_label="", edge_radius="1"):
+    if kind not in ("quality", "segmentation", "fusion", "fusion_pair", "detection", "semantic", "edges", "no_reference"):
         raise ValueError("请选择支持的图像指标")
 
     def input_path(value, label):
@@ -34,7 +35,7 @@ def prepare_image_job(kind, original, processed, output, threshold, data_range,
         return path
 
     prediction = input_path(processed, "处理后图像")
-    reference = None if kind == "fusion" else input_path(original, "原始图像 / 真值")
+    reference = None if kind in ("fusion", "no_reference") else input_path(original, "原始图像 / 真值")
     second_source = input_path(source_b, "源图 B") if kind == "fusion_pair" else None
     if kind == "detection" and any(not path.is_file() or path.suffix.lower() != ".json" for path in (prediction, reference)):
         raise ValueError("目标检测需要两份 JSON 标注文件")
@@ -62,13 +63,13 @@ def prepare_image_job(kind, original, processed, output, threshold, data_range,
         destination = destination.with_suffix(".json")
         if destination.exists() or destination in (prediction, reference, second_source):
             raise ValueError("配套 JSON 文件已存在或与输入重复，请选择新文件名")
-    arguments = ["--image", str(prediction)] if kind == "fusion" else [
+    arguments = ["--image", str(prediction)] if kind in ("fusion", "no_reference") else [
         "--pred", str(prediction), "--target", str(reference)]
     if second_source:
         if second_source.is_dir() != prediction.is_dir():
             raise ValueError("双源融合三路输入须全部为图片，或全部为目录")
         arguments = ["--image", str(prediction), "--source-a", str(reference), "--source-b", str(second_source)]
-    if kind in ("quality", "segmentation"):
+    if kind in ("quality", "segmentation", "edges"):
         label, value = ("动态范围", data_range) if kind == "quality" else ("掩膜阈值", threshold)
         try:
             number = float(value)
@@ -77,6 +78,20 @@ def prepare_image_job(kind, original, processed, output, threshold, data_range,
         if not math.isfinite(number) or (kind == "quality" and number <= 0):
             raise ValueError(f"{label}须为有限数值，且动态范围须大于零")
         arguments += ["--data-range" if kind == "quality" else "--threshold", str(number)]
+    def integer(value, label, low, high):
+        try:
+            result = int(str(value).strip())
+        except ValueError as exc:
+            raise ValueError(f"{label}须为整数") from exc
+        if not low <= result <= high:
+            raise ValueError(f"{label}须在 {low}–{high} 之间")
+        return str(result)
+    if kind == "semantic":
+        arguments += ["--num-classes", integer(num_classes, "类别数", 2, 256)]
+        if str(ignore_label).strip():
+            arguments += ["--ignore-label", integer(ignore_label, "忽略标签", 0, 255)]
+    if kind == "edges":
+        arguments += ["--radius", integer(edge_radius, "容差半径", 0, 20)]
     arguments += ["--output", str(destination)]
     if xlsx_output:
         arguments += ["--xlsx", str(xlsx_output)]

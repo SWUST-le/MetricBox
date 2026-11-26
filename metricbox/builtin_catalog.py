@@ -6,6 +6,12 @@ from .models import ScriptEntry
 
 def builtin_entries():
     definitions = [
+        ("semantic", "多类语义分割：mIoU / FWIoU / mDice / Kappa", "图像分割", ["mIoU", "FWIoU", "mDice", "PixelAccuracy", "Kappa"],
+         'L/P 模式类别 ID 图。参数：["--pred", "预测路径", "--target", "真值路径", "--num-classes", "3", "--ignore-label", "255"]。目录按全局混淆矩阵汇总；忽略 ID 可不指定。'),
+        ("edges", "边缘检测：容差 Precision / Recall / F1", "边缘检测", ["EdgePrecision", "EdgeRecall", "EdgeF1", "IoU_exact"],
+         '输入预测边缘图和真值边缘图，不是普通原始照片。参数：["--pred", "预测路径", "--target", "真值路径", "--threshold", "127", "--radius", "1"]。圆形像素容差，不是 BSDS 一对一匹配。'),
+        ("no_reference", "无参考统计：亮度 / 对比度 / 清晰度", "图像统计", ["MeanBrightness", "ContrastSD", "Entropy", "LaplacianVariance", "Tenengrad", "ClippedFraction"],
+         '单张或目录中的 8 位 L 灰度图，至少 3×3。参数：["--image", "图像路径"]。不需要原图；清晰度是描述统计，不是 NIQE/BRISQUE 或通用质量评分。'),
         ("detection", "目标检测：AP / mAP / Precision / Recall / F1", "目标检测", ["AP50", "AP75", "mAP50_95", "Precision", "Recall", "F1"],
          'XYXY 框 JSON 列表。参数：["--pred", "pred.json", "--target", "target.json"]。101 点 AP；IoU 0.50:0.05:0.95，不支持 crowd/ignore/面积分组，不是完整 COCO 官方评估。详见 README。'),
         ("fusion_pair", "双源融合：AG / MI / CC / SCD / SSIM", "图像融合", ["EN", "SD", "SF", "AG", "MI", "CC", "SCD", "SSIM"],

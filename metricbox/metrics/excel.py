@@ -70,7 +70,7 @@ def write_xlsx(result, destination):
             summary += [[method, key, value] for key, value in metrics[method].items()]
     summary += [["输入", key, value] for key, value in result.get("inputs", {}).items()]
     summary += [["计算参数", key, value] for key, value in result.get("settings", {}).items()]
-    summary += [["说明", "汇总口径", "检测 AP 先按类别计算后平均；P/R/F1 按数据集累计匹配计数。" if result["task"] == "detection" else "图像指标为逐图等权平均；不是合并全部像素后的全局指标。"],
+    summary += [["说明", "汇总口径", "全局像素混淆矩阵；真值 ignore 像素不参与，缺席类别不按零参与类别平均。" if result["task"] == "semantic" else "检测 AP 先按类别计算后平均；P/R/F1 按数据集累计匹配计数。" if result["task"] == "detection" else "图像指标为逐图等权平均；不是合并全部像素后的全局指标。"],
                 ["说明", "Infinity", "正无穷，例如相同图像的 PSNR；按文本保留，不替换成零。"],
                 ["说明", "结果类型", "本次计算的静态数值，不含随单元格变化而重新计算的公式。"],
                 ["说明", "空白值", "null 导出为空白，表示无定义；不是零，也不按零参与平均。"]]
@@ -85,6 +85,11 @@ def write_xlsx(result, destination):
         keys = list(result["results"][0]["metrics"])
         sheet("逐类检测" if result["task"] == "detection" else "逐图明细", [["类别" if result["task"] == "detection" else "图像文件", *keys]] +
               [[record["name"], *[record["metrics"][key] for key in keys]] for record in result["results"]])
+    if result["task"] == "semantic":
+        keys = ["class_id", "IoU", "Dice", "Recall", "GT_pixels", "Pred_pixels"]
+        sheet("逐类分割", [keys] + [[row[key] for key in keys] for row in result["per_class"]])
+        sheet("混淆矩阵", [["真值 / 预测", *result["labels"]]] +
+              [[label, *row] for label, row in zip(result["labels"], result["confusion_matrix"])])
     destination = Path(destination)
     temporary = None
     try:

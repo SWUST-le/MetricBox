@@ -208,6 +208,33 @@ class DesktopFlowTests(unittest.TestCase):
         self.assertFalse(self.app.store.path.exists())
         dialog.destroy()
 
+    def test_other_processing_types_from_image_form(self):
+        import numpy as np
+        from PIL import Image
+        image = self.base / "类别图.png"
+        Image.fromarray(np.eye(4, dtype=np.uint8)).save(image)
+        panel = self.app.image_panel
+        panel.original.set(str(image))
+        panel.processed.set(str(image))
+        panel.num_classes.set("2")
+        panel.threshold.set("0.5")
+        for task, metric in (("多类语义分割（类别 ID 图）", "mIoU"),
+                             ("边缘检测（预测与真值边缘图）", "EdgeF1"),
+                             ("无参考统计（清晰度与曝光）", "Tenengrad")):
+            panel.task.set(task)
+            panel.run_button.invoke()
+            output = self.app._image_output
+            self.assertIsNotNone(output)
+            self.finish_image_job()
+            result = json.loads(output.read_text(encoding="utf-8"))
+            self.assertIn(metric, result.get("summary", result.get("mean_per_image")))
+        self.assertEqual(str(panel.original_controls[1].cget("state")), "disabled")
+        panel.task.set("多类语义分割（类别 ID 图）")
+        panel.num_classes.set("1")
+        with patch("metricbox.app.messagebox.showerror") as error:
+            panel.run_button.invoke()
+        error.assert_called_once()
+
     def test_new_detection_and_two_source_fusion_forms(self):
         import numpy as np
         from PIL import Image
@@ -236,14 +263,14 @@ class DesktopFlowTests(unittest.TestCase):
     def test_import_builtins_preserves_edits_and_runs_demo(self):
         self.app.builtin_button.invoke()
         self.root.update()
-        self.assertEqual(len(self.app.store.entries), 6)
+        self.assertEqual(len(self.app.store.entries), 9)
         entry = next(item for item in self.app.store.entries if "PSNR" in item.tags)
         entry.description = "用户的配置说明"
         self.app.save_entry(entry)
         self.app.builtin_button.invoke()
-        self.assertEqual(len(self.app.store.entries), 6)
+        self.assertEqual(len(self.app.store.entries), 9)
         self.assertEqual(self.app.selected_entry().description, "用户的配置说明")
-        self.assertEqual(len(ScriptStore(self.app.store.path).load()), 6)
+        self.assertEqual(len(ScriptStore(self.app.store.path).load()), 9)
         self.app.run_button.invoke()
         deadline = time.monotonic() + 15
         while self.app.active_entry is not None and time.monotonic() < deadline:

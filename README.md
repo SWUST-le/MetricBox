@@ -29,9 +29,69 @@ Windows 也可以双击 `start.bat`。如果希望使用指定环境启动工具
 - 为每个脚本单独指定 Python 解释器、工作目录和命令行参数。
 - Python 脚本在独立进程中运行；异步显示标准输出、错误输出与退出码，可停止、保存日志。
 - 移除记录时保留原始脚本文件。
-- 点击“添加常用指标”导入六组内置计算脚本，重复添加不会覆盖已有配置。
+- 点击“添加常用指标”导入九组内置计算脚本，重复添加不会覆盖已有配置。
 
 ## 常用指标
+
+### v0.6.0：更多图像处理任务
+
+新增三组脚本，现共九组内置指标。点击 **添加常用指标** 导入；
+也可在 **图像输入与计算** 中选择以下任务，直接选择图片或目录，保存 Excel 与 JSON。
+继续沿用 `requirements-metrics.txt`，无需新增依赖。
+
+**多类语义分割**：`builtin_scripts/semantic.py`
+
+```powershell
+python builtin_scripts/semantic.py --pred E:/pred_labels --target E:/true_labels --num-classes 3 --ignore-label 255 --output data/semantic.json --xlsx data/semantic.xlsx
+```
+
+- 预测与真值须是 8 位 `L` 灰度或 `P` 调色板模式的**类别 ID 图**；调色板保留索引值，不做颜色转换。
+  不接受 RGB 着色标签、概率图或高位深 ID。类别范围为 `0..num_classes-1`，类别数须为 2–256。
+- `--ignore-label` 可不填；指定后，仅在真值该 ID 的像素位置忽略双方预测与真值。
+  其余像素的预测和真值均须位于有效类别范围。所有图像均无有效像素时明确报错。
+- 输出 PixelAccuracy、MeanAccuracy、mIoU、FWIoU、mDice、Cohen Kappa。
+  **目录汇总先累计所有有效像素的混淆矩阵，再计算数据集指标**，不平均各图片的 mIoU。
+  保留逐图结果、逐类 IoU/Dice/Recall、像素计数和全局混淆矩阵（行为真值、列为预测）。
+- IoU/Dice 的类别平均排除真值和预测都未出现的类别；预测独有类别的 IoU/Dice 为零，仍计入平均。
+  MeanAccuracy 只平均真值中出现类别的 Recall；FWIoU 按真值像素频率加权。
+  Kappa 的随机一致率为 1 时无定义，输出 `null`。单张全忽略图的指标也为 `null`，不会作为零混入全局结果。
+- Excel 增加“逐类分割”“混淆矩阵”；类别 ID 保持原值。界面可填写类别数与忽略标签。
+
+**边缘检测评估**：`builtin_scripts/edges.py`
+
+```powershell
+python builtin_scripts/edges.py --pred E:/pred_edges --target E:/true_edges --threshold 127 --radius 1 --xlsx data/edges.xlsx
+```
+
+- 输入是已经生成的预测边缘图和真值边缘图（8 位 L 模式），不是原始照片。
+  大于阈值为边缘，0/1 图须使用 `--threshold 0.5`。
+- 输出 EdgePrecision、EdgeRecall、EdgeF1、精确像素 IoU，以及预测/真值边缘数、两侧匹配数。
+  `--radius` 为 0–20 的整数像素，使用欧氏圆形邻域；0 表示精确重合。
+- Precision 为落在任一真值边缘容差范围内的预测像素比例，Recall 反向计算。
+  **两侧独立允许多对一，不是 BSDS 一对一轮廓匹配，也不是 ODS/OIS/AP。**
+  两图都无边缘时 P/R/F1/IoU 设为 1；只有一侧为空时 P/R/F1 为零。
+- 批量结果汇总是逐图四项比率的等权平均，不是合并全部边缘后的全局分数；计数逐图保留。
+  界面可设置阈值和像素容差。
+
+**无参考图像统计**：`builtin_scripts/no_reference.py`
+
+```powershell
+python builtin_scripts/no_reference.py --image E:/processed_images --output data/statistics.json --xlsx data/statistics.xlsx
+```
+
+- 仅需待评估图或目录，无需参考图。要求至少 3×3 的 8 位 L 灰度图，不隐式转换 RGB。
+- MeanBrightness 为均值；ContrastSD 为总体标准差；Entropy 为 256-bin、log2 信息熵；
+  DynamicRange 为最大值减最小值；ClippedFraction 为像素恰等于 0 或 255 的比例。
+- LaplacianVariance 为四邻域 Laplacian 在有效内部区域的总体方差。
+  Tenengrad 为未归一化 3×3 Sobel 的 `gx²+gy²` 在有效内部区域的均值，不使用 padding 或边缘阈值。
+- 这些是清晰度、对比度和曝光相关的描述统计，**不是 NIQE、BRISQUE，也不能单独代表图像视觉质量**。
+  噪声、尺寸及纹理会影响清晰度数值；端点像素比例不等于一定存在过曝/欠曝。
+  批量结果按每张图等权平均。
+
+三组均支持独立的 `--demo`。目录模式按相对路径与完整文件名严格配对。
+计算实现位于 `metricbox/metrics/processing.py`，公共入口位于 `processing_cli.py`。
+参考：[Cityscapes IoU 说明](https://www.cityscapes-dataset.com/benchmarks/)、
+[Laplacian 算子说明](https://opencv.org/blog/edge-detection-using-opencv/)。
 
 ### v0.5.0：目标检测与双源融合
 
@@ -148,7 +208,7 @@ python builtin_scripts/quality.py --pred E:/results --target E:/ground_truth --o
 
 ### 脚本库与命令行方式
 
-启动后点击搜索框旁的 **添加常用指标**，即可导入六组脚本（含下述检测与双源融合）。
+启动后点击搜索框旁的 **添加常用指标**，即可导入九组脚本（含新增图像处理任务）。
 选中后点击 **运行脚本** 可先体验演示；**初始参数 `["--demo"]` 仅使用演示数据，不是你的数据评估结果**。
 评估真实数据时，点击 **编辑**，将参数数组完整替换为对应示例。
 已有脚本、解释器和自定义参数不会被覆盖；从列表移除后可以再次添加。
