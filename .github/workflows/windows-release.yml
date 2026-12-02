@@ -37,7 +37,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Build single-file application
         run: python -m PyInstaller --noconfirm --clean MetricBox.spec
-      - name: Verify packaged metrics and GUI
+      - name: Verify packaged metrics, Unicode logs and GUI
         run: python scripts/smoke_exe.py dist/MetricBox.exe
       - name: Prepare release
         run: |

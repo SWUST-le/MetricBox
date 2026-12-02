@@ -39,6 +39,7 @@ for entry in builtin_entries():
         if event.kind in ('finished','failed','stopped'):
             runner._thread.join(2)
             assert event.returncode == 0, (entry.name, ''.join(logs))
+            assert '\\ufffd' not in ''.join(logs), 'Corrupted UTF-8 worker output'
             assert any(p.total and p.completed == p.total for p in progress), entry.name
             results[entry.builtin_key] = 'passed'
             break

@@ -12,7 +12,12 @@ def restore_streams():
     # Subprocess workers receive explicit pipes from ScriptRunner, so reconnect
     # those Windows handles instead of dropping logs/progress into os.devnull.
     for name, number in (("stdout", -11), ("stderr", -12)):
-        if getattr(sys, name) is not None:
+        existing = getattr(sys, name)
+        if existing is not None:
+            # Some bootloader/runtime combinations provide an existing stream
+            # using the system code page, even when PYTHONIOENCODING is set.
+            if hasattr(existing, "reconfigure"):
+                existing.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
             continue
         stream = None
         if os.name == "nt":

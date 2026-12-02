@@ -1,5 +1,6 @@
 from dataclasses import replace
 import json
+import io
 from pathlib import Path
 import subprocess
 import sys
@@ -12,9 +13,21 @@ from metricbox.config import APP_DIR
 from metricbox.models import ScriptEntry
 from metricbox.runner import PythonAdapter
 from metricbox.storage import ScriptStore
+from metricbox.worker import restore_streams
 
 
 class PackagingTests(unittest.TestCase):
+    def test_worker_reconfigures_existing_non_unicode_streams(self):
+        output, errors = io.BytesIO(), io.BytesIO()
+        stdout = io.TextIOWrapper(output, encoding="cp1252")
+        stderr = io.TextIOWrapper(errors, encoding="cp1252")
+        with patch.object(sys, "stdout", stdout), patch.object(sys, "stderr", stderr):
+            restore_streams()
+            print("中文指标")
+            print("错误信息", file=sys.stderr)
+        self.assertEqual(output.getvalue().decode("utf-8").strip(), "中文指标")
+        self.assertEqual(errors.getvalue().decode("utf-8").strip(), "错误信息")
+
     def test_frozen_adapter_uses_worker_not_python_u(self):
         entry = builtin_entries()[0]
         with patch.object(sys, "frozen", True, create=True):
