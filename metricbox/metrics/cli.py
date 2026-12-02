@@ -50,6 +50,42 @@ def image_files(path):
     return files
 
 
+def pair_image_paths(*inputs):
+    """Prefer exact relative names, then unique relative stems across all inputs.
+
+    Match directories before opening images. Never drop unmatched files, match by
+    sorting order, or guess between multiple extensions of the same stem.
+    """
+    paths = [Path(path) for path in inputs]
+    if not paths:
+        raise ValueError("至少需要一个输入路径")
+    maps = [image_files(path) for path in paths]
+    if all(path.is_file() for path in paths):
+        return [(paths[0].name, *paths)]
+    if not all(path.is_dir() for path in paths):
+        raise ValueError("输入须全部为单文件，或全部为目录")
+    if all(mapping.keys() == maps[0].keys() for mapping in maps[1:]):
+        return [(name, *[mapping[name] for mapping in maps]) for name in maps[0]]
+    stem_maps = []
+    for directory, mapping in zip(paths, maps):
+        stems = {}
+        for name, path in mapping.items():
+            stem = Path(name).with_suffix("").as_posix()
+            if stem in stems:
+                raise ValueError(f"配对存在歧义：{directory} 中主文件名 {stem} 对应多个文件："
+                                 f"{stems[stem].name}、{path.name}。请统一文件名或保留唯一版本。")
+            stems[stem] = path
+        stem_maps.append(stems)
+    for directory, mapping in zip(paths[1:], stem_maps[1:]):
+        if mapping.keys() != stem_maps[0].keys():
+            missing = sorted(stem_maps[0].keys() - mapping.keys())
+            extra = sorted(mapping.keys() - stem_maps[0].keys())
+            raise ValueError(f"目录不匹配（已忽略扩展名，仍须同一相对主文件名）：{directory}；"
+                             f"缺少 {len(missing)} 项：{missing[:5]}；多出 {len(extra)} 项：{extra[:5]}")
+    return [(str(path.relative_to(paths[0])), *[mapping[stem] for mapping in stem_maps])
+            for stem, path in stem_maps[0].items()]
+
+
 def main(kind, argv=None):
     parser = argparse.ArgumentParser(description=f"MetricBox 内置指标：{kind}（默认不运行演示，须显式 --demo）")
     parser.add_argument("--demo", action="store_true", help="使用内存中的演示数据，不代表真实评估")
@@ -102,16 +138,7 @@ def main(kind, argv=None):
                 used_paths = list(images.values())
                 pairs = ((name, load(path), None) for name, path in images.items())
             else:
-                predictions, targets = image_files(args.pred), image_files(args.target)
-                if args.pred.is_file() and args.target.is_file():
-                    paired_paths = [(args.pred.name, args.pred, args.target)]
-                elif args.pred.is_dir() and args.target.is_dir():
-                    if predictions.keys() != targets.keys():
-                        missing = sorted(predictions.keys() ^ targets.keys())
-                        raise ValueError(f"目录须按相同相对文件名严格配对；不匹配：{missing[:5]}")
-                    paired_paths = [(name, path, targets[name]) for name, path in predictions.items()]
-                else:
-                    raise ValueError("预测与真值必须同时为文件，或同时为目录")
+                paired_paths = pair_image_paths(args.pred, args.target)
                 used_paths = [path for _, p, t in paired_paths for path in (p, t)]
                 pairs = ((name, load(p), load(t)) for name, p, t in paired_paths)
             for name, pred, target in pairs:

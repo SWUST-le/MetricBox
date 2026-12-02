@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .cli import image_files, save_result
+from .cli import pair_image_paths, save_result
 
 
 def main(kind, argv=None):
@@ -51,13 +51,7 @@ def main(kind, argv=None):
                 b = np.flipud(a)
                 triples = [("演示图", a, a, b)]
             else:
-                maps = [image_files(path) for path in paths]
-                if all(path.is_file() for path in paths):
-                    files = [(paths[0].name, *paths)]
-                elif all(path.is_dir() for path in paths) and all(m.keys() == maps[0].keys() for m in maps[1:]):
-                    files = [(name, *[m[name] for m in maps]) for name in maps[0]]
-                else:
-                    raise ValueError("三路输入须全部为单文件，或按相同相对文件名严格匹配的目录")
+                files = pair_image_paths(*paths)
                 used = [path for _, *items in files for path in items]
                 def load(path):
                     with Image.open(path) as image:
