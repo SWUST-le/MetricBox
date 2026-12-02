@@ -1,0 +1,17 @@
+{
+  "description": "Synthetic image; Gaussian noise sigma=25, seed=20261202; 3x3 median denoising",
+  "noisy_vs_reference": {
+    "MAE": 19.7169189453125,
+    "MSE": 605.7140502929688,
+    "RMSE": 24.611258608469594,
+    "PSNR": 20.308127130855173,
+    "SSIM": 0.18093814999966834
+  },
+  "processed_vs_reference": {
+    "MAE": 8.52569580078125,
+    "MSE": 119.22662353515625,
+    "RMSE": 10.919094446663435,
+    "PSNR": 27.36707115838258,
+    "SSIM": 0.5051202855900669
+  }
+}

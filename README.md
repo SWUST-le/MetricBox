@@ -3,6 +3,78 @@
 一个可以继续扩展的中文桌面脚本管理框架。使用 Python 标准库和 Tkinter，无需安装第三方界面依赖。
 内置指标计算使用可选的 NumPy、Pillow，Excel 导出使用 openpyxl；脚本管理功能仍无需这些依赖。
 
+## 界面与任务展示
+
+以下是当前版本 **v0.7.1 的实际运行截图**，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条。
+截图来自隔离的 README 示例脚本库，不会覆盖日常保存的配置。窗口下方区域可拖动分隔条调整大小。
+
+![MetricBox 可视化主界面：脚本库、任务分类和图像输入入口](docs/images/overview.jpg)
+
+### 任务测试图像：合成图像去噪
+
+示例使用 256×256 的合成灰度参考图，加入标准差为 25 的高斯噪声（随机种子 `20261202`），
+再用 Pillow 的 **3×3 中值滤波**得到处理后图像。下图和计算结果均由仓库脚本实际生成。
+
+| 原始参考图（无噪声） | 待处理输入（带噪声） | 处理后结果（中值滤波） |
+| --- | --- | --- |
+| ![合成参考图](examples/readme_demo/reference.png) | ![加入高斯噪声的输入图](examples/readme_demo/noisy.png) | ![实际中值滤波去噪结果](examples/readme_demo/processed.png) |
+
+图像质量指标以**无噪声参考图**为真值，分别评估带噪输入和处理后图像，结果如下。
+带噪图是去噪算法的输入，并非质量评估的真值。
+
+| 指标 | 带噪输入 vs 参考图 | 处理后结果 vs 参考图 |
+| --- | ---: | ---: |
+| MAE（越低越好） | 19.7169 | 8.5257 |
+| MSE（越低越好） | 605.7141 | 119.2266 |
+| PSNR / dB（越高越好） | 20.3081 | 27.3671 |
+| SSIM（越高越好） | 0.180938 | 0.505120 |
+
+完整精度见 [两组指标对照 JSON](examples/readme_demo/comparison.json)。
+这是用于演示工具箱操作的合成样例，不是任何模型或公开数据集的性能结论。
+
+### 图像输入与计算界面
+
+在“图像输入与计算”页签选择图像质量，原始图像栏选择 `reference.png`，处理后图像栏选择 `processed.png`，
+输出格式选 `xlsx`，点击“开始计算”。路径可直接输入，也可使用图片或目录选择器。
+
+![真实图像输入界面：参考图、处理后图和 Excel 输出选项](docs/images/image-input.jpg)
+
+<details>
+<summary>查看计算中的实际日志与进度状态</summary>
+
+这次为单张图片评估，在计算完成前显示 0/1；扫描与依赖加载阶段使用动画，结束后显示 1/1。
+
+![实际计算中的日志与进度状态](docs/images/computing.jpg)
+
+</details>
+
+### 处理后结果展示界面
+
+计算完成后自动切换到结果页，显示逐图指标、保存路径和成功状态。截图中的数值已与上述对照 JSON 核对一致。
+截图里的绝对路径和自动生成的文件名随电脑及运行时间变化。
+
+![真实计算结果界面：指标、Excel/JSON 保存位置及绿色完成进度条](docs/images/results.jpg)
+
+下载这次真实界面运行生成的 [结果 JSON](examples/readme_demo/result.json) 和 [Excel 工作簿](examples/readme_demo/result.xlsx)。
+Excel 包含汇总、输入参数和逐图明细。
+
+### 复现这个示例
+
+在项目根目录执行：
+
+```powershell
+python -m pip install -r requirements-metrics.txt
+python examples/readme_demo/generate_demo.py
+python examples/readme_demo/open_demo.py
+```
+
+第二步重建三张示例图和指标对照；第三步打开独立示例窗口，并预填这组图像路径，点击“开始计算”即可。
+其临时脚本库和输出保存在 `data/readme_demo/`，日常脚本库不受影响。也可直接用命令行复现：
+
+```powershell
+python builtin_scripts/quality.py --pred examples/readme_demo/processed.png --target examples/readme_demo/reference.png --output data/readme_demo/reproduced.json --xlsx data/readme_demo/reproduced.xlsx
+```
+
 ## 启动
 
 需要 Python 3.10 或以上，且包含 Tkinter（常见 Windows Python / Anaconda 安装自带）。

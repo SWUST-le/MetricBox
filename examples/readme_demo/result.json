@@ -1,0 +1,31 @@
+{
+  "task": "quality",
+  "demo": false,
+  "count": 1,
+  "results": [
+    {
+      "name": "processed.png",
+      "metrics": {
+        "MAE": 8.52569580078125,
+        "MSE": 119.22662353515625,
+        "RMSE": 10.919094446663435,
+        "PSNR": 27.36707115838258,
+        "SSIM": 0.5051202855900669
+      }
+    }
+  ],
+  "mean_per_image": {
+    "MAE": 8.52569580078125,
+    "MSE": 119.22662353515625,
+    "RMSE": 10.919094446663435,
+    "PSNR": 27.36707115838258,
+    "SSIM": 0.5051202855900669
+  },
+  "settings": {
+    "data_range": 255.0
+  },
+  "inputs": {
+    "pred": "E:\\postguanduate\\MetricBox\\examples\\readme_demo\\processed.png",
+    "target": "E:\\postguanduate\\MetricBox\\examples\\readme_demo\\reference.png"
+  }
+}
