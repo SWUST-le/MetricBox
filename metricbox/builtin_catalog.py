@@ -27,5 +27,5 @@ def builtin_entries():
     ]
     return [ScriptEntry(name=name, path=str(APP_DIR / "builtin_scripts" / f"{key}.py"), category=category,
                         tags=tags, description=description + '\n初始参数 --demo 仅演示。评估真实数据时须替换全部参数；可加 --output 保存 JSON 或 XLSX。计算需要 NumPy、Pillow；Excel 需要 openpyxl。',
-                        arguments=["--demo"], working_dir=str(APP_DIR))
+                        arguments=["--demo"], working_dir=str(APP_DIR), builtin_key=key)
             for key, name, category, tags, description in definitions]

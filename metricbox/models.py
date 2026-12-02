@@ -23,6 +23,7 @@ class ScriptEntry:
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     created_at: str = field(default_factory=now_iso)
     updated_at: str = field(default_factory=now_iso)
+    builtin_key: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -35,7 +36,7 @@ class ScriptEntry:
         for key in required:
             if not isinstance(data.get(key), str) or not data[key].strip():
                 raise ValueError(f"脚本记录缺少有效的 {key}")
-        for key in ("category", "description", "interpreter", "working_dir", "created_at", "updated_at"):
+        for key in ("category", "description", "interpreter", "working_dir", "created_at", "updated_at", "builtin_key"):
             if key in data and not isinstance(data[key], str):
                 raise ValueError(f"脚本记录中的 {key} 必须是文本")
         for key in ("tags", "arguments"):

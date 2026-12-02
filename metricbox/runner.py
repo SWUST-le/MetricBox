@@ -36,6 +36,8 @@ class ExecutionAdapter(Protocol):
 class PythonAdapter:
     def build_command(self, entry: ScriptEntry) -> list[str]:
         interpreter = entry.interpreter.strip() or sys.executable
+        if getattr(sys, "frozen", False) and Path(interpreter).resolve() == Path(sys.executable).resolve():
+            return [sys.executable, "--metricbox-run-script", str(Path(entry.path).resolve()), *entry.arguments]
         executable = shutil.which(interpreter)
         if not executable:
             raise ValueError("找不到 Python 解释器，请选择有效的 python.exe")
@@ -133,6 +135,22 @@ class ScriptRunner:
         self._thread = threading.Thread(target=self._execute, args=(command, working_dir), daemon=True)
         self._thread.start()
 
+    @staticmethod
+    def _spawn(command, **options):
+        if os.name != "nt" or not getattr(sys, "frozen", False) or Path(command[0]).resolve() == Path(sys.executable).resolve():
+            return subprocess.Popen(command, **options)
+        # Do not make an external Python/Conda environment load DLLs from the bundle.
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        buffer = ctypes.create_unicode_buffer(32768)
+        kernel.GetDllDirectoryW(len(buffer), buffer)
+        previous = buffer.value or None
+        kernel.SetDllDirectoryW(None)
+        try:
+            return subprocess.Popen(command, **options)
+        finally:
+            kernel.SetDllDirectoryW(previous)
+
     def _execute(self, command: list[str], working_dir: str) -> None:
         outcome = RunEvent("finished", returncode=-1)
         try:
@@ -141,7 +159,7 @@ class ScriptRunner:
             environment["PYTHONIOENCODING"] = "utf-8"
             environment["PYTHONUNBUFFERED"] = "1"
             environment["METRICBOX_PROGRESS"] = "1"
-            self._process = subprocess.Popen(
+            self._process = self._spawn(
                 command, cwd=working_dir, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 env=environment,

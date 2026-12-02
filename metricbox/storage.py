@@ -29,6 +29,15 @@ class ScriptStore:
             if not isinstance(records, list):
                 raise ValueError("脚本库 scripts 必须是列表")
             entries = [ScriptEntry.from_dict(row) for row in records]
+            from .builtin_catalog import builtin_entries
+            catalog = {item.builtin_key: item for item in builtin_entries()}
+            for entry in entries:
+                if entry.builtin_key in catalog:
+                    current = catalog[entry.builtin_key]
+                    previous_root = str(Path(entry.path).parent.parent)
+                    if entry.working_dir == previous_root:
+                        entry.working_dir = current.working_dir
+                    entry.path = current.path
             if len({entry.id for entry in entries}) != len(entries):
                 raise ValueError("脚本库存在重复 ID")
             self.entries = entries

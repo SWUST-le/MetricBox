@@ -1,0 +1,65 @@
+name: Windows EXE release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - metricbox/__init__.py
+      - .github/workflows/windows-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Run source tests
+        run: python -m unittest discover -s tests -v
+      - name: Build single-file application
+        run: python -m PyInstaller --noconfirm --clean MetricBox.spec
+      - name: Verify packaged metrics and GUI
+        run: python scripts/smoke_exe.py dist/MetricBox.exe
+      - name: Prepare release
+        run: |
+          $version = python -c 'from metricbox import __version__; print(__version__)'
+          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
+          $hash = (Get-FileHash -Algorithm SHA256 dist/MetricBox.exe).Hash.ToLowerInvariant()
+          "$hash  MetricBox.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          @'
+          Windows 64 位单文件程序，下载 MetricBox.exe 后双击运行，无需安装 Python。
+
+          - 包含九组内置指标、透明图标和彩色进度条。
+          - 支持真实图像输入、JSON/Excel 导出和自定义脚本管理。
+          - 配置保存在 %LOCALAPPDATA%\MetricBox\data，更新 EXE 后仍可恢复。
+          - 发布前通过源码测试和两次独立 EXE 启动验证。
+
+          自定义脚本使用其他依赖时，请在编辑窗口指定对应的 Python 环境。
+          SHA256SUMS.txt 可用于核对下载文件。
+          '@ | Set-Content -Encoding utf8 dist/release-notes.md
+      - name: Publish EXE and checksum
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            throw "Release $env:RELEASE_TAG already exists. Increase the version before publishing."
+          }
+          gh release create $env:RELEASE_TAG dist/MetricBox.exe dist/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "MetricBox $env:RELEASE_TAG · Windows EXE" --notes-file dist/release-notes.md --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }

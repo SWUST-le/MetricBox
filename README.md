@@ -5,7 +5,7 @@
 
 ## 界面与任务展示
 
-以下是当前版本 **v0.7.1 的实际运行截图**，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条。
+以下是 **v0.7.1 的实际运行截图**，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条；v0.8.0 延续此界面。
 截图来自隔离的 README 示例脚本库，不会覆盖日常保存的配置。窗口下方区域可拖动分隔条调整大小。
 
 ![MetricBox 可视化主界面：脚本库、任务分类和图像输入入口](docs/images/overview.jpg)
@@ -76,6 +76,18 @@ python builtin_scripts/quality.py --pred examples/readme_demo/processed.png --ta
 ```
 
 ## 启动
+
+### Windows EXE（v0.8.0）
+
+从 [GitHub Releases](https://github.com/SWUST-le/MetricBox/releases/latest) 下载 `MetricBox.exe`，双击启动。
+这是 Windows 64 位单文件程序，已包含 Python、Tkinter 和九组内置指标所需的依赖，无需另装 Python。
+首次启动需解压运行资源，可能稍等几秒。点击“添加常用指标”即可导入内置脚本。
+
+EXE 的脚本库默认保存在 `%LOCALAPPDATA%\MetricBox\data`，更新或移动 EXE 后仍可恢复。
+源码版仍使用项目内的 `data/`；可设置 `METRICBOX_DATA_DIR` 指向已有数据目录。
+自定义脚本需要额外依赖（如 PyTorch）时，在脚本编辑窗口选择已安装相应依赖的 `python.exe`。
+
+### 从源码启动
 
 需要 Python 3.10 或以上，且包含 Tkinter（常见 Windows Python / Anaconda 安装自带）。
 
@@ -468,7 +480,7 @@ MetricBox/
 
 ## 数据与当前边界
 
-- 首次保存时在本项目 `data/scripts.json` 创建脚本库，以 UTF-8 编码保存。
+- 首次保存时创建 UTF-8 脚本库：源码版为本项目 `data/scripts.json`，EXE 版为 `%LOCALAPPDATA%\MetricBox\data\scripts.json`。
 - 只登记原文件绝对路径，不复制、移动、导入或改写脚本。文件被移动后会显示“文件缺失”，可编辑路径。
 - 保存使用临时文件替换，读取失败时以只读模式打开，避免覆盖损坏的原始数据。
 - 可以通过环境变量 `METRICBOX_DATA_DIR` 指定数据目录，或修改 `config.py`。
@@ -481,6 +493,19 @@ MetricBox/
   依赖特定激活环境变量的项目，建议先在其 Conda Prompt 中启动工具箱。
 
 ## 验证
+
+Windows 本地打包可双击 `build_exe.bat`，或执行：
+
+```powershell
+python -m venv .venv-build
+.venv-build\Scripts\python.exe -m pip install -r requirements-build.txt
+.venv-build\Scripts\python.exe -m PyInstaller --noconfirm MetricBox.spec
+.venv-build\Scripts\python.exe scripts/smoke_exe.py dist/MetricBox.exe
+```
+
+产物位于 `dist/MetricBox.exe`。EXE 验证覆盖九组内置脚本、真实图像指标、进度、Excel 导出，
+以及两次独立启动后的脚本库恢复；验证数据使用临时目录。
+GitHub Actions 会在主分支版本号或发布工作流变化时构建、验证并发布相应版本，Release 附带 SHA-256 校验文件。
 
 ```powershell
 python -m unittest discover -s tests -v
