@@ -9,6 +9,15 @@ TEXT = "#1B2940"
 MUTED = "#6B7890"
 ACCENT = "#4068E8"
 LINE = "#E2E7F0"
+PROGRESS_COLORS = {
+    "idle": "#64748B",
+    "preparing": "#D97706",
+    "running": "#2563EB",
+    "exporting": "#7C3AED",
+    "success": "#15803D",
+    "failed": "#DC2626",
+    "stopped": "#C2410C",
+}
 
 
 def configure(root) -> None:
@@ -16,6 +25,10 @@ def configure(root) -> None:
     root.configure(bg=BG)
     style = ttk.Style(root)
     style.theme_use("clam")
+    for state, color in PROGRESS_COLORS.items():
+        style.configure(f"{state.title()}.Horizontal.TProgressbar", background=color,
+                        lightcolor=color, darkcolor=color, bordercolor=color,
+                        troughcolor="#DCE3EF", thickness=18, borderwidth=1)
     style.configure("TFrame", background=BG)
     style.configure("Panel.TFrame", background=PANEL)
     style.configure("TLabel", background=BG, foreground=TEXT)

@@ -9,10 +9,9 @@ def main():
     draw = ImageDraw.Draw(image)
     def rounded(box, radius, color):
         draw.rounded_rectangle(tuple(int(v * scale) for v in box), radius * scale, fill=color)
-    rounded((0, 0, 256, 256), 56, "#172338")
-    # Draw the handle as an outer rounded shape with the background cutout.
+    # Keep the canvas and the handle opening transparent.
     rounded((81, 47, 175, 101), 19, "#91ACFF")
-    rounded((95, 61, 161, 102), 7, "#172338")
+    rounded((95, 61, 161, 102), 7, (0, 0, 0, 0))
     rounded((44, 82, 212, 214), 22, "#426BEF")
     rounded((44, 82, 212, 138), 22, "#6B8FFF")
     draw.rectangle((44 * scale, 104 * scale, 212 * scale, 122 * scale), fill="#6B8FFF")

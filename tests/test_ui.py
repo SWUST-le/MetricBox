@@ -47,6 +47,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.assertEqual(self.app._progress_completed, self.app._progress_total)
         self.assertGreater(self.app._progress_total, 0)
         self.assertIn("运行成功", self.app.progress_var.get())
+        self.assertEqual(self.app.progress_bar.cget("style"), "Success.Horizontal.TProgressbar")
 
     def test_image_form_choosers_drive_real_quality_calculation_and_auto_export(self):
         import numpy as np
@@ -153,6 +154,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.assertIn("未生成本次有效结果", self.app.image_results.get("1.0", "end"))
         self.assertIn("11", self.app.log.get("1.0", "end"))
         self.assertIn("退出码 2", self.app.run_status.get())
+        self.assertEqual(self.app.progress_bar.cget("style"), "Failed.Horizontal.TProgressbar")
 
     def test_add_via_file_chooser_edit_search_run_and_remove(self):
         script = self.base / "已有 指标.py"
@@ -226,6 +228,7 @@ class DesktopFlowTests(unittest.TestCase):
             time.sleep(.02)
         self.assertIsNone(self.app.active_entry)
         self.assertIn("停止", self.app.progress_var.get())
+        self.assertEqual(self.app.progress_bar.cget("style"), "Stopped.Horizontal.TProgressbar")
         self.assertEqual(float(self.app.progress_bar.cget("value")), 40)
 
     def test_invalid_form_remains_open_and_does_not_write(self):

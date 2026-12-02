@@ -184,10 +184,12 @@ class MetricBoxApp:
         self.status_var = tk.StringVar(value=f"就绪  ·  脚本库：{self.store.path}")
         progress_frame = ttk.Frame(main)
         progress_frame.grid(row=5, column=0, sticky="ew", pady=(12, 0))
-        self.progress_bar = ttk.Progressbar(progress_frame, mode="determinate", maximum=100)
+        self.progress_bar = ttk.Progressbar(progress_frame, mode="determinate", maximum=100, style="Idle.Horizontal.TProgressbar")
         self.progress_bar.pack(fill="x")
         self.progress_var = tk.StringVar(value="就绪 · 等待计算")
-        ttk.Label(progress_frame, textvariable=self.progress_var, style="Muted.TLabel", wraplength=860).pack(anchor="w", pady=(4, 0))
+        self.progress_label = ttk.Label(progress_frame, textvariable=self.progress_var, wraplength=860,
+                                        foreground=theme.PROGRESS_COLORS["idle"], font=("Microsoft YaHei UI", 10, "bold"))
+        self.progress_label.pack(anchor="w", pady=(4, 0))
         ttk.Label(main, textvariable=self.status_var, style="Muted.TLabel", wraplength=900).grid(
             row=6, column=0, sticky="w", pady=(8, 0))
 
@@ -384,6 +386,7 @@ class MetricBoxApp:
         self._progress_stage = "正在启动"
         self.progress_bar.stop()
         self.progress_bar.configure(mode="indeterminate", value=0)
+        self.set_progress_color("preparing")
         self.progress_bar.start(15)
         self.progress_var.set("正在启动 · 等待脚本报告完成量…")
         self.set_text(self.log, "")
@@ -396,12 +399,19 @@ class MetricBoxApp:
     def stop_script(self):
         if self.active_entry is not None:
             self.run_status.set(f"正在停止：{self.active_entry.name}")
+            self.set_progress_color("stopped")
             self.progress_var.set("正在停止… · " + self.progress_var.get())
             self.runner.stop()
+
+    def set_progress_color(self, state):
+        self.progress_bar.configure(style=f"{state.title()}.Horizontal.TProgressbar")
+        self.progress_label.configure(foreground=theme.PROGRESS_COLORS[state])
 
     def display_progress(self, event):
         self._progress_completed, self._progress_total = event.completed, event.total
         self._progress_stage = event.stage
+        exporting = any(word in event.stage for word in ("导出", "保存", "汇总", "结束"))
+        self.set_progress_color("exporting" if exporting else "running" if event.total else "preparing")
         if event.total:
             self.progress_bar.stop()
             percent = event.completed / event.total * 100
@@ -428,6 +438,7 @@ class MetricBoxApp:
                 chunks.append(event.text)
                 if self._progress_stage == "正在启动":
                     self._progress_stage = "正在运行"
+                    self.set_progress_color("running")
                     self.progress_var.set("正在运行 · 等待脚本报告完成量（外部脚本可能不提供总量）…")
             elif event.kind == "progress":
                 self.display_progress(event)
@@ -452,6 +463,7 @@ class MetricBoxApp:
             self.run_status.set(f"{name} · {event.text} · 退出码 {event.returncode}")
             self.status_var.set(self.run_status.get())
             self.progress_bar.stop()
+            self.set_progress_color("stopped" if event.kind == "stopped" else "success" if event.kind == "finished" and event.returncode == 0 else "failed")
             self.progress_bar.configure(mode="determinate", value=(self._progress_completed / self._progress_total * 100) if self._progress_total else 0)
             counts = f"已完成 {self._progress_completed} / {self._progress_total}" if self._progress_total else "脚本未报告总量"
             self.progress_var.set(f"{event.text} · {counts}")
