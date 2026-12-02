@@ -10,7 +10,8 @@ class ImageJobTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
+        # Windows TEMP can contain an 8.3 alias (for example RUNNER~1).
+        self.base = Path(self.temp.name).resolve()
         self.original = self.base / "原始 图像.png"
         self.processed = self.base / "处理后 图像.png"
         self.original.touch()
