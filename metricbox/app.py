@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
 from .builtin_catalog import builtin_entries
-from .config import REGISTRY_PATH
+from .config import REGISTRY_PATH, APP_DIR
 from .image_jobs import prepare_image_job
 from .models import ScriptEntry
 from .runner import ScriptRunner
@@ -34,10 +34,22 @@ class MetricBoxApp:
         self._poll_id = None
         self._image_output = None
         self._image_xlsx = None
+        self._progress_completed = 0
+        self._progress_total = 0
+        self._progress_stage = ""
         root.title("MetricBox · 深度学习指标工具箱")
         root.geometry("1240x850")
         root.minsize(1000, 720)
         theme.configure(root)
+        self.brand_icon = None
+        try:
+            self.brand_icon = tk.PhotoImage(master=root, file=str(APP_DIR / "assets/metricbox-32.png"))
+            self.window_icon = tk.PhotoImage(master=root, file=str(APP_DIR / "assets/metricbox-256.png"))
+            root.iconphoto(True, self.window_icon, self.brand_icon)
+            if os.name == "nt":
+                root.iconbitmap(str(APP_DIR / "assets/metricbox.ico"))
+        except (tk.TclError, OSError):
+            pass
         try:
             self.store.load()
         except StorageError as exc:
@@ -57,8 +69,8 @@ class MetricBoxApp:
         self.sidebar = tk.Frame(self.root, bg=theme.NAV, width=204)
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
-        tk.Label(self.sidebar, text="M  MetricBox", bg=theme.NAV, fg="white",
-                 font=("Segoe UI", 21, "bold")).pack(anchor="w", padx=22, pady=(30, 5))
+        tk.Label(self.sidebar, text=" MetricBox", image=self.brand_icon or "", compound="left", bg=theme.NAV, fg="white",
+                 font=("Segoe UI", 19, "bold")).pack(anchor="w", padx=20, pady=(30, 5))
         tk.Label(self.sidebar, text="深度学习指标工具箱", bg=theme.NAV, fg="#98A9C6",
                  font=("Microsoft YaHei UI", 10)).pack(anchor="w", padx=24, pady=(0, 30))
         tk.Label(self.sidebar, text="工作空间", bg=theme.NAV, fg="#8394B2",
@@ -170,8 +182,14 @@ class MetricBoxApp:
         self.image_results = self._text_area(result_frame, "white", theme.TEXT)
         self.set_text(self.image_results, "选择原始图像和处理后图像，点击“开始计算”。默认保存 Excel 和配套 JSON，也可选择仅 JSON。")
         self.status_var = tk.StringVar(value=f"就绪  ·  脚本库：{self.store.path}")
+        progress_frame = ttk.Frame(main)
+        progress_frame.grid(row=5, column=0, sticky="ew", pady=(12, 0))
+        self.progress_bar = ttk.Progressbar(progress_frame, mode="determinate", maximum=100)
+        self.progress_bar.pack(fill="x")
+        self.progress_var = tk.StringVar(value="就绪 · 等待计算")
+        ttk.Label(progress_frame, textvariable=self.progress_var, style="Muted.TLabel", wraplength=860).pack(anchor="w", pady=(4, 0))
         ttk.Label(main, textvariable=self.status_var, style="Muted.TLabel", wraplength=900).grid(
-            row=5, column=0, sticky="w", pady=(14, 0))
+            row=6, column=0, sticky="w", pady=(8, 0))
 
     def _text_area(self, parent, background, foreground, font=("Microsoft YaHei UI", 10)):
         frame = tk.Frame(parent, bg=background)
@@ -362,6 +380,12 @@ class MetricBoxApp:
         self._image_output = image_output
         self._image_xlsx = image_xlsx
         self.active_entry = entry
+        self._progress_completed = self._progress_total = 0
+        self._progress_stage = "正在启动"
+        self.progress_bar.stop()
+        self.progress_bar.configure(mode="indeterminate", value=0)
+        self.progress_bar.start(15)
+        self.progress_var.set("正在启动 · 等待脚本报告完成量…")
         self.set_text(self.log, "")
         self.run_status.set(f"运行中：{entry.name}")
         self.tabs.select(self.log.master.master)
@@ -372,7 +396,25 @@ class MetricBoxApp:
     def stop_script(self):
         if self.active_entry is not None:
             self.run_status.set(f"正在停止：{self.active_entry.name}")
+            self.progress_var.set("正在停止… · " + self.progress_var.get())
             self.runner.stop()
+
+    def display_progress(self, event):
+        self._progress_completed, self._progress_total = event.completed, event.total
+        self._progress_stage = event.stage
+        if event.total:
+            self.progress_bar.stop()
+            percent = event.completed / event.total * 100
+            self.progress_bar.configure(mode="determinate", value=percent)
+            text = f"{event.stage} · 已完成 {event.completed} / {event.total}（{percent:.1f}%）"
+        else:
+            if str(self.progress_bar.cget("mode")) != "indeterminate":
+                self.progress_bar.configure(mode="indeterminate")
+                self.progress_bar.start(15)
+            text = event.stage + " · 正在进行…"
+        if event.item:
+            text += " · " + event.item
+        self.progress_var.set(text)
 
     def poll_runner(self):
         chunks = []
@@ -384,6 +426,11 @@ class MetricBoxApp:
                 break
             if event.kind == "output":
                 chunks.append(event.text)
+                if self._progress_stage == "正在启动":
+                    self._progress_stage = "正在运行"
+                    self.progress_var.set("正在运行 · 等待脚本报告完成量（外部脚本可能不提供总量）…")
+            elif event.kind == "progress":
+                self.display_progress(event)
             else:
                 self._terminal_event = event
                 chunks.append(f"\n\n{event.text} · 退出码 {event.returncode}\n")
@@ -404,6 +451,10 @@ class MetricBoxApp:
             name = self.active_entry.name if self.active_entry else "脚本"
             self.run_status.set(f"{name} · {event.text} · 退出码 {event.returncode}")
             self.status_var.set(self.run_status.get())
+            self.progress_bar.stop()
+            self.progress_bar.configure(mode="determinate", value=(self._progress_completed / self._progress_total * 100) if self._progress_total else 0)
+            counts = f"已完成 {self._progress_completed} / {self._progress_total}" if self._progress_total else "脚本未报告总量"
+            self.progress_var.set(f"{event.text} · {counts}")
             if self._image_output is not None:
                 if event.kind == "finished" and event.returncode == 0:
                     try:
@@ -450,6 +501,7 @@ class MetricBoxApp:
             self.runner.stop()
             self.run_status.set("正在停止脚本并关闭…")
         else:
+            self.progress_bar.stop()
             if self._poll_id:
                 self.root.after_cancel(self._poll_id)
             self.root.destroy()
@@ -460,6 +512,7 @@ def main():
         try:
             import ctypes
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SWUST-le.MetricBox")
         except (AttributeError, OSError):
             pass
     root = tk.Tk()

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>MetricBox — toolbox and metric bars</title>
+  <rect width="256" height="256" rx="56" fill="#172338"/>
+  <path d="M88 88V66Q88 54 100 54H156Q168 54 168 66V88" fill="none" stroke="#91ACFF" stroke-width="14" stroke-linejoin="round"/>
+  <rect x="44" y="82" width="168" height="132" rx="22" fill="#426BEF"/>
+  <path d="M66 82H190Q212 82 212 104V122H44V104Q44 82 66 82" fill="#6B8FFF"/>
+  <path d="M44 122H212" stroke="#172338" stroke-width="5"/>
+  <rect x="115" y="112" width="26" height="20" rx="5" fill="#EAF0FF"/>
+  <rect x="76" y="169" width="22" height="27" rx="4" fill="#FFFFFF"/>
+  <rect x="117" y="154" width="22" height="42" rx="4" fill="#FFFFFF"/>
+  <rect x="158" y="139" width="22" height="57" rx="4" fill="#73E8C0"/>
+</svg>

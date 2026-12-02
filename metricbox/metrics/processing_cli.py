@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 from .cli import pair_image_paths, save_result
+from ..progress import report_progress, track_progress
 
 
 def main(kind, argv=None):
@@ -27,6 +28,7 @@ def main(kind, argv=None):
     if (args.demo and any(paths)) or (not args.demo and not all(paths)):
         parser.error("请指定全部真实输入，或单独使用 --demo")
     try:
+        report_progress(0, 0, "正在加载依赖、扫描与配对数据")
         import numpy as np
         from PIL import Image
         from .processing import semantic_confusion, semantic_metrics, edge_metrics, no_reference_metrics
@@ -36,6 +38,7 @@ def main(kind, argv=None):
             if kind == "semantic":
                 image = (image > 127).astype(np.uint8)
             items = [("演示图", image, image)]
+            total_items = 1
         else:
             files = pair_image_paths(*paths)
             used = [path for _, *row in files for path in row]
@@ -46,9 +49,10 @@ def main(kind, argv=None):
                         raise ValueError(f"输入须为 {'L/P 类别 ID' if kind == 'semantic' else 'L 灰度'} 图：{path}")
                     return np.array(image)
             items = ((name, load(row[0]), load(row[1]) if len(row) == 2 else None) for name, *row in files)
+            total_items = len(files)
         total = None
         settings = {}
-        for name, pred, target in items:
+        for name, pred, target in track_progress(items, total_items):
             if kind == "semantic":
                 matrix, ignored = semantic_confusion(pred, target, args.num_classes, args.ignore_label)
                 total = matrix.copy() if total is None else total + matrix

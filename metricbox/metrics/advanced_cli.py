@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from .cli import pair_image_paths, save_result
+from ..progress import report_progress, track_progress
 
 
 def main(kind, argv=None):
@@ -28,6 +29,7 @@ def main(kind, argv=None):
     if not args.demo and not all(paths):
         parser.error("请填写全部输入路径，或使用 --demo")
     try:
+        report_progress(0, 0, "正在加载依赖、扫描与配对数据")
         import numpy as np
         from PIL import Image
         used = []
@@ -39,7 +41,8 @@ def main(kind, argv=None):
             else:
                 used = paths
                 pred, target = [json.loads(path.read_text(encoding="utf-8-sig")) for path in paths]
-            summary, records = detection_metrics(pred, target, args.confidence)
+            summary, records = detection_metrics(pred, target, args.confidence,
+                progress_callback=lambda done, total: report_progress(done, total, "检测评估（类别×IoU 任务组）"))
             count = len({(type(row["image_id"]).__name__, row["image_id"]) for row in pred + target})
             result = {"summary": summary, "results": records, "count": count,
                       "settings": {"confidence_for_PR": args.confidence, "PR_IoU": 0.5,
@@ -50,6 +53,7 @@ def main(kind, argv=None):
                 a = np.arange(256, dtype=np.uint8).reshape(16, 16)
                 b = np.flipud(a)
                 triples = [("演示图", a, a, b)]
+                total = 1
             else:
                 files = pair_image_paths(*paths)
                 used = [path for _, *items in files for path in items]
@@ -59,7 +63,8 @@ def main(kind, argv=None):
                             raise ValueError(f"双源融合仅接受 8 位 L 灰度图：{path}")
                         return np.array(image)
                 triples = ((name, *[load(path) for path in items]) for name, *items in files)
-            records = [{"name": name, "metrics": fusion_pair_metrics(f, a, b)} for name, f, a, b in triples]
+                total = len(files)
+            records = [{"name": name, "metrics": fusion_pair_metrics(f, a, b)} for name, f, a, b in track_progress(triples, total)]
             averages = {key: None if any(r["metrics"][key] is None for r in records) else
                         float(np.mean([r["metrics"][key] for r in records])) for key in records[0]["metrics"]}
             result = {"mean_per_image": averages, "results": records, "count": len(records),

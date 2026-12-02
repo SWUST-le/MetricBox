@@ -67,7 +67,7 @@ def segmentation_metrics(pred, target, threshold=127.0):
             "Accuracy": (tp + tn) / pred.size, "TP": tp, "FP": fp, "FN": fn, "TN": tn}
 
 
-def classification_metrics(pred, target):
+def classification_metrics(pred, target, progress_callback=None):
     if not isinstance(pred, list) or not isinstance(target, list) or not pred or len(pred) != len(target):
         raise ValueError("预测与真值必须是等长、非空的 JSON 标签列表")
     values = pred + target
@@ -76,8 +76,12 @@ def classification_metrics(pred, target):
     labels = sorted(set(values))
     indexes = {label: index for index, label in enumerate(labels)}
     confusion = np.zeros((len(labels), len(labels)), dtype=np.int64)
-    for p, t in zip(pred, target):
+    if progress_callback:
+        progress_callback(0, len(pred))
+    for index, (p, t) in enumerate(zip(pred, target), 1):
         confusion[indexes[t], indexes[p]] += 1
+        if progress_callback and (index % 1000 == 0 or index == len(pred)):
+            progress_callback(index, len(pred))
     tp = np.diag(confusion).astype(float)
     support, predicted = confusion.sum(axis=1), confusion.sum(axis=0)
     precision = np.divide(tp, predicted, out=np.zeros_like(tp), where=predicted != 0)

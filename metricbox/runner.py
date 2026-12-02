@@ -13,6 +13,7 @@ import threading
 from typing import Protocol
 
 from .models import ScriptEntry
+from .progress import PREFIX
 
 
 def parse_arguments(text: str) -> list[str]:
@@ -49,6 +50,56 @@ class RunEvent:
     kind: str
     text: str = ""
     returncode: int | None = None
+    completed: int = 0
+    total: int = 0
+    stage: str = ""
+    item: str = ""
+
+
+class OutputDecoder:
+    """Extract bounded progress records even when pipe reads split the marker."""
+    def __init__(self):
+        self.buffer = ""
+
+    def feed(self, text):
+        self.buffer += text
+        events = []
+        while self.buffer:
+            start = self.buffer.find(PREFIX)
+            if start < 0:
+                keep = max((n for n in range(1, len(PREFIX)) if self.buffer.endswith(PREFIX[:n])), default=0)
+                output = self.buffer[:-keep] if keep else self.buffer
+                if output:
+                    events.append(RunEvent("output", output))
+                self.buffer = self.buffer[-keep:] if keep else ""
+                break
+            if start:
+                events.append(RunEvent("output", self.buffer[:start]))
+                self.buffer = self.buffer[start:]
+            end = self.buffer.find("\n")
+            if end < 0:
+                if len(self.buffer) <= 16384:
+                    break
+                events.append(RunEvent("output", self.buffer[0]))
+                self.buffer = self.buffer[1:]
+                continue
+            raw, self.buffer = self.buffer[:end + 1], self.buffer[end + 1:]
+            try:
+                value = json.loads(raw[len(PREFIX):])
+                done, total = value["completed"], value["total"]
+                stage, item = value.get("stage", "计算中"), value.get("item", "")
+                if (type(done) is not int or type(total) is not int or not 0 <= done <= total <= 10**12
+                        or not isinstance(stage, str) or len(stage) > 200 or not isinstance(item, str) or len(item) > 1000):
+                    raise ValueError("invalid progress")
+                events.append(RunEvent("progress", completed=done, total=total, stage=stage, item=item))
+            except (ValueError, TypeError, KeyError):
+                events.append(RunEvent("output", raw))
+        return events
+
+    def finish(self):
+        result = [RunEvent("output", self.buffer)] if self.buffer else []
+        self.buffer = ""
+        return result
 
 
 class ScriptRunner:
@@ -89,6 +140,7 @@ class ScriptRunner:
             environment = os.environ.copy()
             environment["PYTHONIOENCODING"] = "utf-8"
             environment["PYTHONUNBUFFERED"] = "1"
+            environment["METRICBOX_PROGRESS"] = "1"
             self._process = subprocess.Popen(
                 command, cwd=working_dir, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -99,13 +151,15 @@ class ScriptRunner:
                 self._terminate_process()
             assert self._process.stdout is not None
             decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            output_decoder = OutputDecoder()
             with self._process.stdout:
                 # Read chunks so progress bars without newlines also appear in the UI.
                 while chunk := os.read(self._process.stdout.fileno(), 4096):
-                    self.events.put(RunEvent("output", decoder.decode(chunk)))
+                    for event in output_decoder.feed(decoder.decode(chunk)):
+                        self.events.put(event)
                 tail = decoder.decode(b"", final=True)
-                if tail:
-                    self.events.put(RunEvent("output", tail))
+                for event in output_decoder.feed(tail) + output_decoder.finish():
+                    self.events.put(event)
             returncode = self._process.wait()
             if self._cancel.is_set():
                 outcome = RunEvent("stopped", "运行已停止", returncode)

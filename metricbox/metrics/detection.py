@@ -31,7 +31,7 @@ def box_iou(a, b):
     return overlap / union
 
 
-def detection_metrics(predictions, targets, confidence=0.5):
+def detection_metrics(predictions, targets, confidence=0.5, progress_callback=None):
     validate_records(predictions, True)
     validate_records(targets)
     if not targets:
@@ -40,6 +40,9 @@ def detection_metrics(predictions, targets, confidence=0.5):
         raise ValueError("confidence 须在 [0,1] 内")
     classes = sorted({r["class_id"] for r in predictions + targets})
     details = []
+    tasks = len(classes) * 10
+    if progress_callback:
+        progress_callback(0, tasks)
     for label in classes:
         gt = [r for r in targets if r["class_id"] == label]
         pred = sorted((r for r in predictions if r["class_id"] == label), key=lambda r: -r["score"])
@@ -68,6 +71,8 @@ def detection_metrics(predictions, targets, confidence=0.5):
                                           for point in np.linspace(0, 1, 101)])))
             else:
                 aps.append(None)
+            if progress_callback:
+                progress_callback(len(details) * 10 + len(aps), tasks)
         fn = len(gt) - operating_tp
         precision = operating_tp / (operating_tp + operating_fp) if operating_tp + operating_fp else 0.0
         recall = operating_tp / len(gt) if gt else 0.0

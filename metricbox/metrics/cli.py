@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+from ..progress import report_progress, report_stage, track_progress
 
 
 def json_safe(value):
@@ -17,6 +18,7 @@ def json_safe(value):
 
 
 def save_result(result, args, used_paths):
+    report_stage("正在准备导出结果")
     text = json.dumps(json_safe(result), ensure_ascii=False, indent=2, allow_nan=False)
     destinations = [path for path in (args.output, args.xlsx) if path is not None]
     if args.xlsx and args.xlsx.suffix.lower() != ".xlsx":
@@ -30,11 +32,14 @@ def save_result(result, args, used_paths):
             raise ValueError("结果文件不能覆盖输入文件")
     for path in destinations:
         if path.suffix.lower() == ".xlsx":
+            report_stage("正在导出 Excel")
             from .excel import write_xlsx
             write_xlsx(json_safe(result), path)
     if args.output and args.output.suffix.lower() == ".json":
+        report_stage("正在保存 JSON")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text + "\n", encoding="utf-8")
+    report_stage("结果已保存，正在结束")
     print(text, flush=True)
 
 
@@ -107,6 +112,7 @@ def main(kind, argv=None):
     if not args.demo and (not args.image if kind == "fusion" else not args.pred or not args.target):
         parser.error("请选择输入文件，或显式使用 --demo 运行演示")
     try:
+        report_progress(0, 0, "正在加载依赖、扫描与配对数据")
         import numpy as np
         from PIL import Image
         from .core import quality_metrics, segmentation_metrics, classification_metrics, fusion_metrics
@@ -126,22 +132,25 @@ def main(kind, argv=None):
                 used_paths = [args.pred, args.target]
                 pred = json.loads(args.pred.read_text(encoding="utf-8-sig"))
                 target = json.loads(args.target.read_text(encoding="utf-8-sig"))
-            metrics = classification_metrics(pred, target)
+            metrics = classification_metrics(pred, target, progress_callback=lambda done, total: report_progress(done, total, "分类评估（样本）"))
             records.append({"name": "labels", "metrics": metrics})
         else:
             if args.demo:
                 target = np.arange(256, dtype=np.uint8).reshape(16, 16)
                 pred = np.clip(target.astype(float) + 5, 0, 255).astype(np.uint8)
                 pairs = [("演示数据", pred, target)]
+                total = 1
             elif kind == "fusion":
                 images = image_files(args.image)
                 used_paths = list(images.values())
                 pairs = ((name, load(path), None) for name, path in images.items())
+                total = len(images)
             else:
                 paired_paths = pair_image_paths(args.pred, args.target)
                 used_paths = [path for _, p, t in paired_paths for path in (p, t)]
                 pairs = ((name, load(p), load(t)) for name, p, t in paired_paths)
-            for name, pred, target in pairs:
+                total = len(paired_paths)
+            for name, pred, target in track_progress(pairs, total):
                 if kind == "quality":
                     metrics = quality_metrics(pred, target, args.data_range)
                 elif kind == "segmentation":

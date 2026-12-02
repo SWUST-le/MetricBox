@@ -43,6 +43,10 @@ class DesktopFlowTests(unittest.TestCase):
         self.assertIsNone(self.app.active_entry)
         self.assertIn("退出码 0", self.app.run_status.get())
         self.assertEqual(self.app.tabs.select(), str(self.app.image_results.master.master))
+        self.assertEqual(float(self.app.progress_bar.cget("value")), 100)
+        self.assertEqual(self.app._progress_completed, self.app._progress_total)
+        self.assertGreater(self.app._progress_total, 0)
+        self.assertIn("运行成功", self.app.progress_var.get())
 
     def test_image_form_choosers_drive_real_quality_calculation_and_auto_export(self):
         import numpy as np
@@ -197,6 +201,32 @@ class DesktopFlowTests(unittest.TestCase):
             self.app.remove_button.invoke()
         self.assertTrue(script.is_file())
         self.assertEqual(ScriptStore(self.app.store.path).load(), [])
+
+    def test_progress_bar_intermediate_stop_and_icon(self):
+        from metricbox.config import APP_DIR
+        from metricbox.models import ScriptEntry
+        script = self.base / "progress.py"
+        script.write_text(f"import sys, time\nsys.path.insert(0, {str(APP_DIR)!r})\n"
+                          "from metricbox.progress import report_progress\nreport_progress(0,5)\n"
+                          "report_progress(2,5,item='当前图片.png')\ntime.sleep(30)\n", encoding="utf-8")
+        self.assertIsNotNone(self.app.brand_icon)
+        self.assertEqual(self.app.brand_icon.width(), 32)
+        self.app.start_entry(ScriptEntry(name="progress", path=str(script)))
+        deadline = time.monotonic() + 10
+        while self.app._progress_completed != 2 and time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(.02)
+        self.assertEqual(self.app._progress_completed, 2)
+        self.assertEqual(float(self.app.progress_bar.cget("value")), 40)
+        self.assertIn("2 / 5", self.app.progress_var.get())
+        self.app.stop_script()
+        deadline = time.monotonic() + 15
+        while self.app.active_entry is not None and time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(.02)
+        self.assertIsNone(self.app.active_entry)
+        self.assertIn("停止", self.app.progress_var.get())
+        self.assertEqual(float(self.app.progress_bar.cget("value")), 40)
 
     def test_invalid_form_remains_open_and_does_not_write(self):
         self.app.add_button.invoke()
