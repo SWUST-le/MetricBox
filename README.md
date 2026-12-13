@@ -3,9 +3,14 @@
 一个可以继续扩展的中文桌面脚本管理框架。使用 Python 标准库和 Tkinter，无需安装第三方界面依赖。
 内置指标计算使用可选的 NumPy、Pillow，Excel 导出使用 openpyxl；脚本管理功能仍无需这些依赖。
 
+**[下载 Windows 64 位版](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox.exe)** · [查看发布记录](https://github.com/SWUST-le/MetricBox/releases)
+
+**v0.9.0 新增 ZIP 批量导入**。点击 **添加已有脚本**，选择单个 `.py`、`.pyw` 或一个 `.zip` 压缩包。
+工具箱会识别文件类型，并显示对应的保存或导入按钮。[查看使用步骤](#第一次使用)
+
 ## 界面与任务展示
 
-以下是 **v0.7.1 的实际运行截图**，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条；v0.8.0 延续此界面。
+以下是 **v0.7.1 的实际运行截图**，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条。
 截图来自隔离的 README 示例脚本库，不会覆盖日常保存的配置。窗口下方区域可拖动分隔条调整大小。
 
 ![MetricBox 可视化主界面：脚本库、任务分类和图像输入入口](docs/images/overview.jpg)
@@ -77,7 +82,7 @@ python builtin_scripts/quality.py --pred examples/readme_demo/processed.png --ta
 
 ## 启动
 
-### Windows EXE（v0.8.0）
+### Windows EXE（v0.9.0）
 
 从 [GitHub Releases](https://github.com/SWUST-le/MetricBox/releases/latest) 下载 `MetricBox.exe`，双击启动。
 这是 Windows 64 位单文件程序，已包含 Python、Tkinter 和九组内置指标所需的依赖，无需另装 Python。
@@ -106,7 +111,7 @@ Windows 也可以双击 `start.bat`。如果希望使用指定环境启动工具
 ## 已有功能
 
 - 中文桌面界面：分类导航、脚本列表、详情、运行日志。
-- 在界面点击“添加已有脚本”，使用系统文件选择器选择文件，也可直接输入路径。
+- 点击“添加已有脚本”，选择或输入单个 Python 脚本或 ZIP 文件路径。界面会显示识别到的类型。
 - 编辑脚本名称、分类、说明、指标标签；新分类可直接输入。
 - 按名称、说明、分类、标签和路径搜索；刷新文件可访问状态。
 - 自动保存脚本配置，重启后恢复；防止重复登记同一个文件。
@@ -424,6 +429,11 @@ python -m pip install -r requirements-metrics.txt
 5. 选中该脚本，点击 **运行脚本**，在日志页查看 MAE、MSE 计算结果。
 6. 关闭并重新启动，脚本记录仍会保留。
 
+如需批量添加，在同一个窗口选择 `.zip`，确认分类后点击 **导入 ZIP 脚本**。子目录中的 `.py` 和 `.pyw` 也会登记，
+包内目录和配套文件会解压到数据目录的 `imports/` 下。工作目录留空时，各脚本从各自所在目录启动。
+导入后可以逐个编辑名称、参数及 Python 环境。移动或删除原 ZIP 后，已导入的脚本仍可使用。
+每次导入都会生成独立副本，重复导入同一个 ZIP 也会新增一组记录。ZIP 支持最多 5000 个条目，解压后总大小不超过 256 MB。
+
 添加你已有的 PyTorch 脚本时，在“Python 解释器”中选择对应 Conda 环境的 `python.exe`。
 工具箱本身不需要 PyTorch，但被运行的脚本仍需要其所在环境具备相应依赖。
 
@@ -481,7 +491,7 @@ MetricBox/
 ## 数据与当前边界
 
 - 首次保存时创建 UTF-8 脚本库：源码版为本项目 `data/scripts.json`，EXE 版为 `%LOCALAPPDATA%\MetricBox\data\scripts.json`。
-- 只登记原文件绝对路径，不复制、移动、导入或改写脚本。文件被移动后会显示“文件缺失”，可编辑路径。
+- 单个脚本登记原文件绝对路径，ZIP 中的脚本登记解压后的路径。登记的文件被移动后会显示“文件缺失”，可编辑路径。
 - 保存使用临时文件替换，读取失败时以只读模式打开，避免覆盖损坏的原始数据。
 - 可以通过环境变量 `METRICBOX_DATA_DIR` 指定数据目录，或修改 `config.py`。
 - 当前直接运行 `.py` / `.pyw`；其他文件可以登记管理，运行前会提示需要相应适配器。

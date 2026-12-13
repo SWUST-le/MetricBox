@@ -14,6 +14,7 @@ import tempfile
 WORKER = '''
 import json, queue, time
 from pathlib import Path
+from zipfile import ZipFile
 import numpy as np
 from PIL import Image
 import tkinter as tk
@@ -21,6 +22,7 @@ from metricbox.app import MetricBoxApp
 from metricbox.config import DATA_DIR, APP_DIR
 from metricbox.builtin_catalog import builtin_entries
 from metricbox.runner import ScriptRunner
+from metricbox.ui.script_dialog import ScriptDialog
 
 assert DATA_DIR.is_dir() or DATA_DIR.parent.is_dir()
 results = {}
@@ -51,10 +53,36 @@ root.withdraw()
 app = MetricBoxApp(root)
 assert app.brand_icon is not None
 assert all(entry.available for entry in app.store.entries)
+first_run = not app.store.entries
 app.add_builtins()
-assert len(app.store.entries) == 9
+assert len([entry for entry in app.store.entries if entry.builtin_key]) == 9
 registry_id = app.store.entries[0].id
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+if first_run:
+    single = DATA_DIR / '单个指标.py'
+    single.write_text("print('single')", encoding='utf-8')
+    archive = DATA_DIR / '批量指标.ZIP'
+    with ZipFile(archive, 'w') as package:
+        package.writestr('任务/main.py', "from pathlib import Path; print(Path('input.txt').read_text())")
+        package.writestr('任务/input.txt', 'zip-data-ok')
+        package.writestr('second.pyw', "print('second')")
+    for source in (single, archive):
+        app.add_button.invoke()
+        dialog = next(child for child in root.winfo_children() if isinstance(child, ScriptDialog))
+        dialog.values['path'].set(str(source))
+        dialog.save_button.invoke()
+        root.update()
+        assert not dialog.winfo_exists()
+    archive.unlink()
+custom = [entry for entry in app.store.entries if not entry.builtin_key]
+assert [entry.name for entry in custom] == ['单个指标', '任务/main', 'second']
+assert all(entry.available for entry in custom)
+app.start_entry(custom[1])
+deadline = time.monotonic() + 60
+while app.active_entry is not None and time.monotonic() < deadline:
+    root.update()
+    time.sleep(.02)
+assert app.active_entry is None and 'zip-data-ok' in app.log.get('1.0', 'end')
 reference, processed = DATA_DIR / 'reference.png', DATA_DIR / 'processed.png'
 Image.fromarray(np.zeros((16,16),dtype=np.uint8)).save(reference)
 Image.fromarray(np.full((16,16),10,dtype=np.uint8)).save(processed)
@@ -75,6 +103,7 @@ assert float(app.progress_bar.cget('value')) == 100
 assert app.progress_bar.cget('style') == 'Success.Horizontal.TProgressbar'
 app.close()
 print(json.dumps({'builtin_demos':results,'gui_compute':'passed','excel':'passed',
+                  'script_import':'passed','imported_id':custom[1].id,
                   'registry_id':registry_id,'bundle':str(APP_DIR),'data':str(DATA_DIR)}))
 '''
 
@@ -96,6 +125,7 @@ def main():
                 raise RuntimeError(result.stdout + "\n" + result.stderr)
             reports.append(json.loads(result.stdout))
         assert reports[0]["registry_id"] == reports[1]["registry_id"], "Registry did not survive restart"
+        assert reports[0]["imported_id"] == reports[1]["imported_id"], "Imported script did not survive restart"
         print(json.dumps({"exe": str(executable), "runs": reports, "restart_persistence": "passed"}, indent=2))
 
 

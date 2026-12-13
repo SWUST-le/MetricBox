@@ -37,7 +37,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Build single-file application
         run: python -m PyInstaller --noconfirm --clean MetricBox.spec
-      - name: Verify packaged metrics, Unicode logs and GUI
+      - name: Verify packaged metrics, script imports and GUI
         run: python scripts/smoke_exe.py dist/MetricBox.exe
       - name: Prepare release
         run: |
@@ -48,8 +48,12 @@ jobs:
           @'
           Windows 64 位单文件程序，下载 MetricBox.exe 后双击运行，无需安装 Python。
 
-          - 包含九组内置指标、透明图标和彩色进度条。
-          - 支持真实图像输入、JSON/Excel 导出和自定义脚本管理。
+          在「添加已有脚本」中选择文件或粘贴路径，工具箱会自动识别文件类型。
+
+          - 单个 .py 或 .pyw 文件按原路径登记，可自行修改显示名称。
+          - 选择 .zip 后点击「导入 ZIP 脚本」，即可批量登记各级目录中的 Python 脚本。
+          - 导入会保留目录结构和配套文件。之后可以移动原 ZIP，也可以逐个修改脚本配置。
+          - ZIP 最多支持 5000 个条目，解压后总大小不超过 256 MB。
           - 配置保存在 %LOCALAPPDATA%\MetricBox\data，更新 EXE 后仍可恢复。
           - 发布前通过源码测试和两次独立 EXE 启动验证。
 

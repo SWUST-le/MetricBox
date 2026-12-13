@@ -7,6 +7,7 @@ import time
 import tkinter as tk
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from metricbox.app import MetricBoxApp
 from metricbox.storage import ScriptStore
@@ -163,6 +164,7 @@ class DesktopFlowTests(unittest.TestCase):
         dialog = self.dialog()
         with patch("metricbox.ui.script_dialog.filedialog.askopenfilename", return_value=str(script)):
             dialog.browse_script()
+        self.assertIn("Python 脚本", dialog.file_hint.get())
         self.assertEqual(dialog.values["name"].get(), script.stem)
         dialog.values["name"].set("指标示例")
         dialog.values["category"].set("自定义任务")
@@ -203,6 +205,56 @@ class DesktopFlowTests(unittest.TestCase):
             self.app.remove_button.invoke()
         self.assertTrue(script.is_file())
         self.assertEqual(ScriptStore(self.app.store.path).load(), [])
+
+    def test_add_zip_via_file_chooser_and_run_with_relative_data(self):
+        archive = self.base / "一组指标.ZIP"
+        with ZipFile(archive, "w") as package:
+            package.writestr("评估/main.PY", "from pathlib import Path\nprint(Path('input.txt').read_text())")
+            package.writestr("评估/input.txt", "paired data ready")
+            package.writestr("other.pyw", "print('other')")
+        self.app.add_button.invoke()
+        dialog = self.dialog()
+        with patch("metricbox.ui.script_dialog.filedialog.askopenfilename", return_value=str(archive)):
+            dialog.browse_script()
+        self.assertEqual(str(dialog.save_button.cget("text")), "导入 ZIP 脚本")
+        dialog.values["category"].set("批量指标")
+        dialog.save_button.invoke()
+        self.root.update()
+        restored = ScriptStore(self.app.store.path).load()
+        self.assertEqual([entry.name for entry in restored], ["评估/main", "other"])
+        self.assertTrue(all(entry.available and entry.category == "批量指标" for entry in restored))
+        self.assertIn("导入 2 个", self.app.status_var.get())
+
+        archive.unlink()
+        self.app.run_button.invoke()
+        deadline = time.monotonic() + 12
+        while self.app.active_entry is not None and time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(0.02)
+        self.assertIsNone(self.app.active_entry)
+        self.assertIn("退出码 0", self.app.run_status.get())
+        self.assertIn("paired data ready", self.app.log.get("1.0", "end"))
+
+    def test_rejected_zip_keeps_the_dialog_and_registry_intact(self):
+        archive = self.base / "invalid.zip"
+        self.app.add_button.invoke()
+        dialog = self.dialog()
+        dialog.values["path"].set(str(archive))
+        for contents, expected in (({"readme.txt": "no scripts"}, "没有找到"),
+                                   ({"safe.py": "pass", "../outside.py": "pass"}, "无效路径")):
+            with self.subTest(contents=contents):
+                with ZipFile(archive, "w") as package:
+                    for name, content in contents.items():
+                        package.writestr(name, content)
+                with patch("metricbox.ui.script_dialog.messagebox.showerror") as error:
+                    dialog.save_button.invoke()
+                error.assert_called_once()
+                self.assertIn(expected, error.call_args.args[1])
+                self.assertTrue(dialog.winfo_exists())
+        self.assertFalse(self.app.store.path.exists())
+        self.assertFalse((self.base / "imports").exists())
+        self.assertFalse((self.base / "outside.py").exists())
+        dialog.destroy()
 
     def test_progress_bar_intermediate_stop_and_icon(self):
         from metricbox.config import APP_DIR

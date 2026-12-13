@@ -14,6 +14,7 @@ from .config import REGISTRY_PATH, APP_DIR
 from .image_jobs import prepare_image_job
 from .models import ScriptEntry
 from .runner import ScriptRunner
+from .script_import import import_zip_scripts
 from .storage import ScriptStore, StorageError
 from .ui.script_dialog import ScriptDialog
 from .ui.image_panel import ImageInputPanel
@@ -305,7 +306,19 @@ class MetricBoxApp:
 
     def add_script(self):
         if not self._read_only:
-            ScriptDialog(self.root, self.save_entry, categories=[entry.category for entry in self.store.entries])
+            ScriptDialog(self.root, self.save_entry, categories=[entry.category for entry in self.store.entries],
+                         on_import_zip=self.import_archive)
+
+    def import_archive(self, path, **defaults):
+        try:
+            entries = import_zip_scripts(path, self.store, **defaults)
+        except StorageError as exc:
+            raise ValueError(str(exc)) from exc
+        self.selected_id = entries[0].id
+        self.category = "全部脚本"
+        self.search_var.set("")
+        self.refresh()
+        self.status_var.set(f"已从 {path.name} 导入 {len(entries)} 个 Python 脚本")
 
     def add_builtins(self):
         if self._read_only:

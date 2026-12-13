@@ -10,14 +10,16 @@ from tkinter import filedialog, messagebox, ttk
 from ..config import DEFAULT_CATEGORIES
 from ..models import ScriptEntry, now_iso
 from ..runner import parse_arguments
+from ..script_import import PYTHON_SUFFIXES
 from .theme import BG, MUTED, TEXT
 
 
 class ScriptDialog(tk.Toplevel):
-    def __init__(self, parent, on_save, entry: ScriptEntry | None = None, categories=()):
+    def __init__(self, parent, on_save, entry: ScriptEntry | None = None, categories=(), *, on_import_zip=None):
         super().__init__(parent)
         self.entry = entry
         self.on_save = on_save
+        self.on_import_zip = on_import_zip
         self.title("编辑脚本" if entry else "添加已有脚本")
         self.configure(bg=BG)
         self.resizable(True, True)
@@ -38,7 +40,8 @@ class ScriptDialog(tk.Toplevel):
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="编辑脚本配置" if entry else "把已有脚本加入工具箱",
                   font=("Microsoft YaHei UI", 18, "bold")).pack(anchor="w")
-        ttk.Label(outer, text="保留原文件位置；保存配置后，可在脚本库中统一管理。",
+        self.file_hint = tk.StringVar()
+        ttk.Label(outer, textvariable=self.file_hint, wraplength=540,
                   style="Muted.TLabel").pack(anchor="w", pady=(6, 18))
 
         # A scrollable form also fits smaller laptop displays.
@@ -58,7 +61,8 @@ class ScriptDialog(tk.Toplevel):
         canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window_id, width=event.width))
         form.columnconfigure(0, weight=1)
 
-        self._field(form, 0, "脚本文件 *", "path", self.browse_script, "选择文件")
+        path_label = "脚本文件或 ZIP 压缩包 *" if on_import_zip else "脚本文件 *"
+        self.path_input = self._field(form, 0, path_label, "path", self.browse_script, "选择文件")
         self.name_input = self._field(form, 1, "显示名称 *", "name")
         row = ttk.Frame(form)
         row.grid(row=2, column=0, sticky="ew", pady=(0, 12))
@@ -98,7 +102,9 @@ class ScriptDialog(tk.Toplevel):
         y = max(0, parent.winfo_rooty() + (parent.winfo_height() - self.winfo_height()) // 2)
         self.geometry(f"+{x}+{y}")
         self.grab_set()
-        self.name_input.focus_set()
+        self.values["path"].trace_add("write", self.update_file_type)
+        self.update_file_type()
+        (self.path_input if on_import_zip else self.name_input).focus_set()
 
     def _field(self, parent, row, label, key, browse=None, browse_label="浏览"):
         frame = ttk.Frame(parent)
@@ -111,12 +117,33 @@ class ScriptDialog(tk.Toplevel):
             ttk.Button(frame, text=browse_label, command=browse).grid(row=1, column=1, padx=(8, 0))
         return widget
 
+    def update_file_type(self, *_):
+        path = Path(self.values["path"].get().strip())
+        suffix = path.suffix.lower()
+        is_zip = suffix == ".zip" and self.on_import_zip is not None
+        if is_zip:
+            hint = "ZIP 压缩包 · 按包内路径登记全部 Python 脚本。下方运行配置会用于整批脚本。"
+        elif suffix in PYTHON_SUFFIXES:
+            hint = f"Python 脚本（{suffix}）· 保存后保留原文件位置。"
+        elif path.name:
+            hint = f"文件类型：{suffix or '无扩展名'} · 保存后保留原文件位置。"
+        elif self.on_import_zip:
+            hint = "选择或输入 .py、.pyw 或 .zip 文件路径。"
+        else:
+            hint = "选择或输入脚本路径。"
+        self.file_hint.set(hint)
+        self.name_input.configure(state="disabled" if is_zip else "normal")
+        self.save_button.configure(text="导入 ZIP 脚本" if is_zip else "保存脚本")
+
     def browse_script(self):
-        path = filedialog.askopenfilename(parent=self, title="选择已有指标脚本", filetypes=[
-            ("Python 脚本", "*.py *.pyw"), ("脚本文件", "*.py *.pyw *.m *.sh *.bat *.ps1"), ("所有文件", "*.*")])
+        filetypes = [("Python 脚本", "*.py *.pyw"), ("脚本文件", "*.py *.pyw *.m *.sh *.bat *.ps1"),
+                     ("所有文件", "*.*")]
+        if self.on_import_zip:
+            filetypes[:0] = [("Python 脚本和 ZIP", "*.py *.pyw *.zip"), ("ZIP 压缩包", "*.zip")]
+        path = filedialog.askopenfilename(parent=self, title="选择导入文件", filetypes=filetypes)
         if path:
             self.values["path"].set(path)
-            if not self.values["name"].get().strip():
+            if Path(path).suffix.lower() != ".zip" and not self.values["name"].get().strip():
                 self.values["name"].set(Path(path).stem)
 
     def browse_interpreter(self):
@@ -133,21 +160,28 @@ class ScriptDialog(tk.Toplevel):
     def save(self):
         try:
             values = {key: value.get().strip() for key, value in self.values.items()}
-            if not values["name"] or not values["path"]:
-                raise ValueError("请填写显示名称并选择脚本文件")
+            if not values["path"]:
+                raise ValueError("请先选择要导入的文件")
             script = Path(values["path"]).expanduser().resolve()
             if not script.is_file():
                 raise ValueError("所选脚本文件不存在")
             if values["working_dir"] and not Path(values["working_dir"]).is_dir():
                 raise ValueError("工作目录不存在")
-            values["path"] = str(script)
             values["category"] = values["category"] or "其他"
             values["tags"] = list(dict.fromkeys(tag.strip() for tag in values["tags"].replace("，", ",").split(",") if tag.strip()))
             values["arguments"] = parse_arguments(self.arguments.get("1.0", "end-1c"))
             values["description"] = self.description.get("1.0", "end-1c").strip()
-            values["updated_at"] = now_iso()
-            entry = replace(self.entry, **values) if self.entry else ScriptEntry(**values)
-            self.on_save(entry)
+            if Path(values["path"]).suffix.lower() == ".zip":
+                if self.on_import_zip is None:
+                    raise ValueError("请通过“添加已有脚本”导入 ZIP 压缩包")
+                del values["path"], values["name"]
+                self.on_import_zip(script, **values)
+            else:
+                values["name"] = values["name"] or script.stem
+                values["path"] = str(script)
+                values["updated_at"] = now_iso()
+                entry = replace(self.entry, **values) if self.entry else ScriptEntry(**values)
+                self.on_save(entry)
         except (ValueError, OSError) as exc:
             messagebox.showerror("无法保存", str(exc), parent=self)
             return
