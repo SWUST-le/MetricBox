@@ -12,7 +12,7 @@ import tempfile
 
 
 WORKER = '''
-import json, queue, time
+import json, queue, sys, time
 from pathlib import Path
 from zipfile import ZipFile
 import numpy as np
@@ -49,8 +49,18 @@ for entry in builtin_entries():
         runner.stop()
         raise AssertionError('worker timed out: ' + entry.name)
 root = tk.Tk()
-root.withdraw()
+if sys.platform != "darwin":
+    root.withdraw()
+
+def pump_events():
+    if sys.platform == "darwin":
+        root.after(25, root.quit)
+        root.mainloop()
+    else:
+        root.update()
+
 app = MetricBoxApp(root)
+pump_events()
 assert app.brand_icon is not None
 assert all(entry.available for entry in app.store.entries)
 first_run = not app.store.entries
@@ -71,7 +81,7 @@ if first_run:
         dialog = next(child for child in root.winfo_children() if isinstance(child, ScriptDialog))
         dialog.values['path'].set(str(source))
         dialog.save_button.invoke()
-        root.update()
+        pump_events()
         assert not dialog.winfo_exists()
     archive.unlink()
 custom = [entry for entry in app.store.entries if not entry.builtin_key]
@@ -80,7 +90,7 @@ assert all(entry.available for entry in custom)
 app.start_entry(custom[1])
 deadline = time.monotonic() + 60
 while app.active_entry is not None and time.monotonic() < deadline:
-    root.update()
+    pump_events()
     time.sleep(.02)
 assert app.active_entry is None and 'zip-data-ok' in app.log.get('1.0', 'end')
 reference, processed = DATA_DIR / 'reference.png', DATA_DIR / 'processed.png'
@@ -93,7 +103,7 @@ assert app.active_entry is not None
 output, excel = app._image_output, app._image_xlsx
 deadline = time.monotonic() + 60
 while app.active_entry is not None and time.monotonic() < deadline:
-    root.update()
+    pump_events()
     time.sleep(.02)
 assert app.active_entry is None, 'GUI computation timed out'
 assert output.exists() and excel.exists(), app.log.get('1.0','end')
@@ -108,7 +118,7 @@ app.run_image_metrics()
 second = app._image_output
 deadline = time.monotonic() + 60
 while app.active_entry is not None and time.monotonic() < deadline:
-    root.update()
+    pump_events()
     time.sleep(.02)
 assert app.active_entry is None and second != output and second.is_file(), app.log.get('1.0','end')
 from openpyxl import load_workbook
