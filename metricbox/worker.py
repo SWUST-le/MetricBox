@@ -32,6 +32,12 @@ def restore_streams():
                     stream = io.TextIOWrapper(os.fdopen(descriptor, "wb"), encoding="utf-8", errors="replace", line_buffering=True)
                 except OSError:
                     pass
+        else:
+            try:
+                stream = os.fdopen(os.dup(1 if name == "stdout" else 2), "w",
+                                   encoding="utf-8", errors="replace", buffering=1)
+            except OSError:
+                pass
         if stream is None:
             stream = open(os.devnull, "w", encoding="utf-8")
         setattr(sys, name, stream)

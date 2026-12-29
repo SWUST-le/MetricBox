@@ -1,4 +1,4 @@
-"""Verify a built EXE using its embedded interpreter, resources and real Tk widgets.
+"""Verify a packaged desktop app using its embedded interpreter, resources and real Tk widgets.
 
 Run twice to verify registry persistence across one-file extraction directories:
     python scripts/smoke_exe.py dist/MetricBox.exe
@@ -101,6 +101,20 @@ result = json.loads(output.read_text(encoding='utf-8'))
 assert result['results'][0]['metrics']['MSE'] == 100
 assert float(app.progress_bar.cget('value')) == 100
 assert app.progress_bar.cget('style') == 'Success.Horizontal.TProgressbar'
+app.image_panel.save_mode.set('追加到已有表格')
+app.image_panel.change_save_mode()
+app.image_panel.output.set(str(excel))
+app.run_image_metrics()
+second = app._image_output
+deadline = time.monotonic() + 60
+while app.active_entry is not None and time.monotonic() < deadline:
+    root.update()
+    time.sleep(.02)
+assert app.active_entry is None and second != output and second.is_file(), app.log.get('1.0','end')
+from openpyxl import load_workbook
+book = load_workbook(excel, read_only=True)
+assert [row[-1] for row in book['逐图明细'].values] == ['实验编号', 1, 2]
+book.close()
 app.close()
 print(json.dumps({'builtin_demos':results,'gui_compute':'passed','excel':'passed',
                   'script_import':'passed','imported_id':custom[1].id,

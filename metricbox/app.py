@@ -39,8 +39,10 @@ class MetricBoxApp:
         self._progress_total = 0
         self._progress_stage = ""
         root.title("MetricBox · 深度学习指标工具箱")
-        root.geometry("1240x850")
-        root.minsize(1000, 720)
+        width = min(1240, root.winfo_screenwidth())
+        height = min(850, root.winfo_screenheight() - 60)
+        root.geometry(f"{width}x{height}")
+        root.minsize(min(1000, width), min(720, height))
         theme.configure(root)
         self.brand_icon = None
         try:
@@ -60,8 +62,9 @@ class MetricBoxApp:
         self._build()
         self.refresh()
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.bind("<Control-n>", lambda event: self.add_script())
-        root.bind("<Control-f>", lambda event: self.search_input.focus_set())
+        shortcut = "Command" if sys.platform == "darwin" else "Control"
+        root.bind(f"<{shortcut}-n>", lambda event: self.add_script())
+        root.bind(f"<{shortcut}-f>", lambda event: self.search_input.focus_set())
         self._poll_id = root.after(100, self.poll_runner)
 
     def _build(self):
@@ -71,18 +74,18 @@ class MetricBoxApp:
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
         tk.Label(self.sidebar, text=" MetricBox", image=self.brand_icon or "", compound="left", bg=theme.NAV, fg="white",
-                 font=("Segoe UI", 19, "bold")).pack(anchor="w", padx=20, pady=(30, 5))
+                 font=(theme.TITLE_FONT, 19, "bold")).pack(anchor="w", padx=20, pady=(30, 5))
         tk.Label(self.sidebar, text="深度学习指标工具箱", bg=theme.NAV, fg="#98A9C6",
-                 font=("Microsoft YaHei UI", 10)).pack(anchor="w", padx=24, pady=(0, 30))
+                 font=(theme.UI_FONT, 10)).pack(anchor="w", padx=24, pady=(0, 30))
         tk.Label(self.sidebar, text="工作空间", bg=theme.NAV, fg="#8394B2",
-                 font=("Microsoft YaHei UI", 9)).pack(anchor="w", padx=24, pady=(0, 10))
+                 font=(theme.UI_FONT, 9)).pack(anchor="w", padx=24, pady=(0, 10))
         self.all_button = self._nav_button("全部脚本", lambda: self.set_category("全部脚本"))
         tk.Label(self.sidebar, text="按任务分类", bg=theme.NAV, fg="#8394B2",
-                 font=("Microsoft YaHei UI", 9)).pack(anchor="w", padx=24, pady=(24, 8))
+                 font=(theme.UI_FONT, 9)).pack(anchor="w", padx=24, pady=(24, 8))
         self.category_frame = tk.Frame(self.sidebar, bg=theme.NAV)
         self.category_frame.pack(fill="both", expand=True)
         tk.Label(self.sidebar, text=f"本地工作空间  /  v{__version__}", bg=theme.NAV, fg="#8394B2",
-                 font=("Microsoft YaHei UI", 9)).pack(anchor="w", padx=22, pady=24)
+                 font=(theme.UI_FONT, 9)).pack(anchor="w", padx=22, pady=24)
 
         main = ttk.Frame(self.root, padding=(28, 24))
         main.grid(row=0, column=1, sticky="nsew")
@@ -92,7 +95,7 @@ class MetricBoxApp:
         header.grid(row=0, column=0, sticky="ew")
         title = ttk.Frame(header)
         title.pack(side="left")
-        ttk.Label(title, text="指标脚本库", font=("Microsoft YaHei UI", 23, "bold")).pack(anchor="w")
+        ttk.Label(title, text="指标脚本库", font=(theme.UI_FONT, 23, "bold")).pack(anchor="w")
         ttk.Label(title, text="让常用指标脚本有序可查，随时可用。", style="Muted.TLabel").pack(anchor="w", pady=(6, 0))
         self.add_button = ttk.Button(header, text="＋ 添加已有脚本", style="Primary.TButton", command=self.add_script)
         self.add_button.pack(side="right")
@@ -108,9 +111,9 @@ class MetricBoxApp:
             card.grid(row=0, column=index, sticky="ew", padx=(0 if index == 0 else 6, 0 if index == 2 else 6))
             tk.Label(card, text=label, bg=theme.PANEL, fg=theme.MUTED).pack(anchor="w", padx=18, pady=(12, 0))
             tk.Label(card, textvariable=self.stat_vars[index], bg=theme.PANEL, fg=theme.TEXT,
-                     font=("Segoe UI", 25, "bold")).pack(anchor="w", padx=18)
+                     font=(theme.TITLE_FONT, 25, "bold")).pack(anchor="w", padx=18)
             tk.Label(card, text=subtitle, bg=theme.PANEL, fg=theme.MUTED,
-                     font=("Microsoft YaHei UI", 9)).pack(anchor="w", padx=18, pady=(0, 12))
+                     font=(theme.UI_FONT, 9)).pack(anchor="w", padx=18, pady=(0, 12))
 
         search = ttk.Frame(main)
         search.grid(row=2, column=0, sticky="ew")
@@ -153,7 +156,7 @@ class MetricBoxApp:
         toolbar = ttk.Frame(bottom)
         toolbar.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         self.detail_title = tk.StringVar(value="脚本详情")
-        ttk.Label(toolbar, textvariable=self.detail_title, font=("Microsoft YaHei UI", 12, "bold")).pack(side="left")
+        ttk.Label(toolbar, textvariable=self.detail_title, font=(theme.UI_FONT, 12, "bold")).pack(side="left")
         self.run_button = ttk.Button(toolbar, text="运行脚本", style="Primary.TButton", command=self.run_script)
         self.run_button.pack(side="right")
         self.edit_button = ttk.Button(toolbar, text="编辑", command=self.edit_script)
@@ -177,7 +180,7 @@ class MetricBoxApp:
         self.stop_button = ttk.Button(log_tools, text="停止运行", command=self.stop_script, state="disabled")
         self.stop_button.pack(side="right")
         ttk.Button(log_tools, text="保存日志", command=self.save_log).pack(side="right", padx=6)
-        self.log = self._text_area(log_frame, "#182338", "#DDE6F7", font=("Consolas", 10))
+        self.log = self._text_area(log_frame, "#182338", "#DDE6F7", font=(theme.MONO_FONT, 10))
         result_frame = ttk.Frame(self.tabs, style="Panel.TFrame")
         self.tabs.add(result_frame, text="计算结果")
         self.image_results = self._text_area(result_frame, "white", theme.TEXT)
@@ -189,12 +192,12 @@ class MetricBoxApp:
         self.progress_bar.pack(fill="x")
         self.progress_var = tk.StringVar(value="就绪 · 等待计算")
         self.progress_label = ttk.Label(progress_frame, textvariable=self.progress_var, wraplength=860,
-                                        foreground=theme.PROGRESS_COLORS["idle"], font=("Microsoft YaHei UI", 10, "bold"))
+                                        foreground=theme.PROGRESS_COLORS["idle"], font=(theme.UI_FONT, 10, "bold"))
         self.progress_label.pack(anchor="w", pady=(4, 0))
         ttk.Label(main, textvariable=self.status_var, style="Muted.TLabel", wraplength=900).grid(
             row=6, column=0, sticky="w", pady=(8, 0))
 
-    def _text_area(self, parent, background, foreground, font=("Microsoft YaHei UI", 10)):
+    def _text_area(self, parent, background, foreground, font=(theme.UI_FONT, 10)):
         frame = tk.Frame(parent, bg=background)
         frame.pack(fill="both", expand=True)
         area = tk.Text(frame, wrap="word", height=7, relief="flat", padx=16, pady=12,
@@ -234,7 +237,7 @@ class MetricBoxApp:
                              parent=self.category_frame, active=self.category == category)
         if not categories:
             tk.Label(self.category_frame, text="添加脚本后自动生成分类", fg="#8394B2", bg=theme.NAV,
-                     font=("Microsoft YaHei UI", 9)).pack(anchor="w", padx=24, pady=8)
+                     font=(theme.UI_FONT, 9)).pack(anchor="w", padx=24, pady=8)
         self.refresh_table()
 
     def refresh_table(self):

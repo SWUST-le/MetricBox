@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -35,12 +36,12 @@ class ExecutionAdapter(Protocol):
 
 class PythonAdapter:
     def build_command(self, entry: ScriptEntry) -> list[str]:
-        interpreter = entry.interpreter.strip() or sys.executable
+        interpreter = os.path.expanduser(entry.interpreter.strip()) or sys.executable
         if getattr(sys, "frozen", False) and Path(interpreter).resolve() == Path(sys.executable).resolve():
             return [sys.executable, "--metricbox-run-script", str(Path(entry.path).resolve()), *entry.arguments]
         executable = shutil.which(interpreter)
         if not executable:
-            raise ValueError("找不到 Python 解释器，请选择有效的 python.exe")
+            raise ValueError("找不到 Python 解释器，请选择当前系统可运行的 Python 程序")
         return [executable, "-u", str(Path(entry.path).resolve()), *entry.arguments]
 
 
@@ -137,7 +138,18 @@ class ScriptRunner:
 
     @staticmethod
     def _spawn(command, **options):
-        if os.name != "nt" or not getattr(sys, "frozen", False) or Path(command[0]).resolve() == Path(sys.executable).resolve():
+        if not getattr(sys, "frozen", False) or Path(command[0]).resolve() == Path(sys.executable).resolve():
+            return subprocess.Popen(command, **options)
+        if os.name != "nt":
+            env = options["env"]
+            if sys.platform.startswith("linux"):
+                if "LD_LIBRARY_PATH_ORIG" in env:
+                    env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+                else:
+                    env.pop("LD_LIBRARY_PATH", None)
+            for key in ("TCL_LIBRARY", "TK_LIBRARY"):
+                if key in env and Path(env[key]).is_relative_to(sys._MEIPASS):
+                    del env[key]
             return subprocess.Popen(command, **options)
         # Do not make an external Python/Conda environment load DLLs from the bundle.
         import ctypes
@@ -163,6 +175,7 @@ class ScriptRunner:
                 command, cwd=working_dir, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 env=environment,
+                start_new_session=os.name != "nt",
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
             if self._cancel.is_set():
@@ -200,7 +213,12 @@ class ScriptRunner:
                 if process.poll() is None:
                     process.kill()
             else:
-                process.terminate()
+                # Each task owns a separate session, including any child workers.
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
         except (OSError, subprocess.TimeoutExpired):
             if process.poll() is None:
                 process.kill()

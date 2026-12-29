@@ -1,6 +1,7 @@
 from dataclasses import replace
 import json
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,14 +10,33 @@ import unittest
 from unittest.mock import patch
 
 from metricbox.builtin_catalog import builtin_entries
-from metricbox.config import APP_DIR
+from metricbox.config import APP_DIR, packaged_data_dir
 from metricbox.models import ScriptEntry
-from metricbox.runner import PythonAdapter
+from metricbox.runner import PythonAdapter, ScriptRunner
 from metricbox.storage import ScriptStore
 from metricbox.worker import restore_streams
 
 
 class PackagingTests(unittest.TestCase):
+    def test_user_data_locations(self):
+        home = Path.home()
+        with patch.dict(os.environ, {"XDG_DATA_HOME": str(home / "custom"), "LOCALAPPDATA": str(home / "Local")}):
+            self.assertEqual(packaged_data_dir("win32"), home / "Local/MetricBox/data")
+            self.assertEqual(packaged_data_dir("darwin"), home / "Library/Application Support/MetricBox/data")
+            self.assertEqual(packaged_data_dir("linux"), home / "custom/MetricBox/data")
+        with patch.dict(os.environ, {"XDG_DATA_HOME": "relative"}):
+            self.assertEqual(packaged_data_dir("linux"), home / ".local/share/MetricBox/data")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux loader")
+    def test_external_python_uses_original_library_path(self):
+        env = {"LD_LIBRARY_PATH": "/bundle:/libs", "LD_LIBRARY_PATH_ORIG": "/libs",
+               "TCL_LIBRARY": "/bundle/tcl", "TK_LIBRARY": "/custom/tk"}
+        with patch.object(sys, "frozen", True, create=True), patch.object(sys, "_MEIPASS", "/bundle", create=True), \
+                patch("metricbox.runner.subprocess.Popen") as spawn:
+            ScriptRunner._spawn(["/external/python"], env=env)
+        self.assertEqual(spawn.call_args.kwargs["env"], {"LD_LIBRARY_PATH": "/libs",
+                         "LD_LIBRARY_PATH_ORIG": "/libs", "TK_LIBRARY": "/custom/tk"})
+
     def test_worker_reconfigures_existing_non_unicode_streams(self):
         output, errors = io.BytesIO(), io.BytesIO()
         stdout = io.TextIOWrapper(output, encoding="cp1252")

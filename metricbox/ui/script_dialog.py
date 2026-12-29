@@ -11,7 +11,7 @@ from ..config import DEFAULT_CATEGORIES
 from ..models import ScriptEntry, now_iso
 from ..runner import parse_arguments
 from ..script_import import PYTHON_SUFFIXES
-from .theme import BG, MUTED, TEXT
+from .theme import BG, MUTED, TEXT, UI_FONT
 
 
 class ScriptDialog(tk.Toplevel):
@@ -39,7 +39,7 @@ class ScriptDialog(tk.Toplevel):
         outer = ttk.Frame(self, padding=24)
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="编辑脚本配置" if entry else "把已有脚本加入工具箱",
-                  font=("Microsoft YaHei UI", 18, "bold")).pack(anchor="w")
+                  font=(UI_FONT, 18, "bold")).pack(anchor="w")
         self.file_hint = tk.StringVar()
         ttk.Label(outer, textvariable=self.file_hint, wraplength=540,
                   style="Muted.TLabel").pack(anchor="w", pady=(6, 18))
@@ -82,7 +82,7 @@ class ScriptDialog(tk.Toplevel):
         if entry:
             self.description.insert("1.0", entry.description)
         ttk.Separator(form).grid(row=5, column=0, sticky="ew", pady=(0, 14))
-        ttk.Label(form, text="运行配置", font=("Microsoft YaHei UI", 12, "bold")).grid(
+        ttk.Label(form, text="运行配置", font=(UI_FONT, 12, "bold")).grid(
             row=6, column=0, sticky="w", pady=(0, 12))
         self._field(form, 7, "Python 解释器（留空使用当前环境）", "interpreter", self.browse_interpreter, "选择")
         ttk.Label(form, text=f"当前环境：{sys.executable}", foreground=MUTED, wraplength=570).grid(
@@ -147,8 +147,8 @@ class ScriptDialog(tk.Toplevel):
                 self.values["name"].set(Path(path).stem)
 
     def browse_interpreter(self):
-        path = filedialog.askopenfilename(parent=self, title="选择 Python 解释器",
-                                           filetypes=[("可执行文件", "*.exe"), ("所有文件", "*.*")])
+        options = {"filetypes": [("可执行文件", "*.exe"), ("所有文件", "*")]} if sys.platform == "win32" else {}
+        path = filedialog.askopenfilename(parent=self, title="选择 Python 解释器", **options)
         if path:
             self.values["interpreter"].set(path)
 

@@ -1,4 +1,4 @@
-name: Windows EXE release
+name: Desktop releases
 
 on:
   push:
@@ -9,70 +9,100 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
 
 env:
   PYTHONUTF8: '1'
 
-concurrency:
-  group: windows-release
-  cancel-in-progress: false
-
 jobs:
-  release:
-    runs-on: windows-latest
-    timeout-minutes: 20
+  build:
+    name: Test and package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: Windows-x64, runner: windows-latest, arch: x64}
+          - {platform: Linux-x64, runner: ubuntu-22.04, arch: x64}
+          - {platform: macOS-Intel, runner: macos-15-intel, arch: x64}
+          - {platform: macOS-ARM64, runner: macos-15, arch: arm64}
     defaults:
       run:
-        shell: pwsh
+        shell: bash
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-          architecture: x64
-      - name: Install build dependencies
-        run: python -m pip install -r requirements-build.txt
-      - name: Run source tests
-        run: python -m unittest discover -s tests -v
-      - name: Build single-file application
-        run: python -m PyInstaller --noconfirm --clean MetricBox.spec
-      - name: Verify packaged metrics, script imports and GUI
-        run: python scripts/smoke_exe.py dist/MetricBox.exe
-      - name: Prepare release
+          architecture: ${{ matrix.arch }}
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
         run: |
-          $version = python -c 'from metricbox import __version__; print(__version__)'
-          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
-          $hash = (Get-FileHash -Algorithm SHA256 dist/MetricBox.exe).Hash.ToLowerInvariant()
-          "$hash  MetricBox.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-          @'
-          Windows 64 位单文件程序，下载 MetricBox.exe 后双击运行，无需安装 Python。
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth tk8.6 fonts-noto-cjk
+      - name: Install build dependencies
+        run: |
+          python -m pip install -r requirements-build.txt
+          python -c "import tkinter,platform; print(platform.machine(), tkinter.TkVersion); assert platform.machine().lower() in ('amd64','x86_64') if '${{ matrix.arch }}' == 'x64' else platform.machine() == 'arm64'"
+      - name: Run source tests
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a python -m unittest discover -s tests -v
+          else
+            python -m unittest discover -s tests -v
+          fi
+      - name: Build desktop application
+        run: python -m PyInstaller --noconfirm --clean MetricBox.spec
+      - name: Package and verify downloaded layout
+        run: |
+          mkdir release verify
+          case "$RUNNER_OS" in
+            Windows)
+              cp dist/MetricBox.exe release/
+              python scripts/smoke_exe.py release/MetricBox.exe
+              ;;
+            Linux)
+              tar -C dist -czf release/MetricBox-Linux-x64.tar.gz MetricBox
+              tar -C verify -xzf release/MetricBox-Linux-x64.tar.gz
+              xvfb-run -a python scripts/smoke_exe.py verify/MetricBox/MetricBox
+              ;;
+            macOS)
+              archive=release/MetricBox-${{ matrix.platform }}.zip
+              ditto -c -k --keepParent dist/MetricBox.app "$archive"
+              ditto -x -k "$archive" verify
+              python scripts/smoke_exe.py verify/MetricBox.app/Contents/MacOS/MetricBox
+              ;;
+          esac
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
 
-          ### 实验结果保存
-
-          - 在「图像输入与计算」中，默认选择「新建文件」。留空路径会自动生成文件名。
-          - 切换到「追加到已有表格」，选择同一任务的 MetricBox 工作簿。使用前请先在 Excel 中关闭该文件。
-          - 汇总和明细按行追加，原数据标为实验 1。混淆矩阵按实验分表，每次实验单独保存 JSON。
-
-          ### 脚本导入与配置
-
-          - 单个 .py 或 .pyw 文件按原路径登记，可自行修改显示名称。
-          - 选择 .zip 后点击「导入 ZIP 脚本」，即可批量登记各级目录中的 Python 脚本。
-          - 导入会保留目录结构和配套文件。之后可以移动原 ZIP，也可以逐个修改脚本配置。
-          - ZIP 最多支持 5000 个条目，解压后总大小不超过 256 MB。
-          - 配置保存在 %LOCALAPPDATA%\MetricBox\data，更新 EXE 后仍可恢复。
-          - 发布前通过源码测试和两次独立 EXE 启动验证。
-
-          自定义脚本使用其他依赖时，请在编辑窗口指定对应的 Python 环境。
-          SHA256SUMS.txt 可用于核对下载文件。
-          '@ | Set-Content -Encoding utf8 dist/release-notes.md
-      - name: Publish EXE and checksum
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: release
+      - name: Publish four builds and checksums
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) {
-            throw "Release $env:RELEASE_TAG already exists. Increase the version before publishing."
-          }
-          gh release create $env:RELEASE_TAG dist/MetricBox.exe dist/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "MetricBox $env:RELEASE_TAG · Windows EXE" --notes-file dist/release-notes.md --latest
-          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
+          tag=v$(python3 -c 'from metricbox import __version__; print(__version__)')
+          (cd release && sha256sum MetricBox.exe MetricBox-Linux-x64.tar.gz MetricBox-macOS-{Intel,ARM64}.zip > SHA256SUMS.txt)
+          gh release create "$tag" release/* --target "$GITHUB_SHA" --latest \
+            --title "MetricBox $tag · Windows / Linux / macOS" --notes-file docs/release-notes.md
