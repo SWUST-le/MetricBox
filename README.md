@@ -1,23 +1,31 @@
 # MetricBox · 深度学习指标工具箱
 
-一个可以继续扩展的中文桌面脚本管理框架。使用 Python 标准库和 Tkinter，无需安装第三方界面依赖。
-内置指标计算使用可选的 NumPy、Pillow，Excel 导出使用 openpyxl；脚本管理功能仍无需这些依赖。
+管理本地 Python 脚本，批量计算图像质量、目标检测、分割等指标，把多次实验结果追加到同一份 Excel。桌面版内置九组指标，无需另装 Python。
 
-**[下载 Windows 64 位版](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox.exe)** · [查看发布记录](https://github.com/SWUST-le/MetricBox/releases)
+[![跨平台构建](https://github.com/SWUST-le/MetricBox/actions/workflows/windows-release.yml/badge.svg)](https://github.com/SWUST-le/MetricBox/actions/workflows/windows-release.yml) · [发布记录](https://github.com/SWUST-le/MetricBox/releases) · [SHA-256 校验文件](https://github.com/SWUST-le/MetricBox/releases/latest/download/SHA256SUMS.txt) · [从源码启动](#从源码启动)
 
-**v0.10.0 支持将多次实验保存到同一张 Excel 表格。** 在“图像输入与计算”中选择 **新建文件** 或 **追加到已有表格**。汇总和明细按实验编号区分，每次计算保留独立的 JSON。
+## 桌面版与源码
 
-![追加到已有表格的操作界面](docs/images/append-excel.png)
+**v1.0.0 正在进行[跨平台验证](https://github.com/SWUST-le/MetricBox/actions/workflows/windows-release.yml)。** 当前 Windows 稳定版可直接下载。Linux 和 Mac 用户可先[从源码启动](#从源码启动)，安装包将在四个平台均验证通过后出现在[发布页](https://github.com/SWUST-le/MetricBox/releases)。
 
-**ZIP 批量导入**。点击 **添加已有脚本**，选择单个 `.py`、`.pyw` 或一个 `.zip` 压缩包。
-工具箱会识别文件类型，并显示对应的保存或导入按钮。[查看使用步骤](#第一次使用)
+| 系统 | 下载入口 | 打包版启动方式 |
+| --- | --- | --- |
+| Windows · x64 | [**下载 EXE**](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox.exe) | 双击 `MetricBox.exe` |
+| Linux · x64 | [查看发布页](https://github.com/SWUST-le/MetricBox/releases) | 解压后运行 `./MetricBox/MetricBox` |
+| macOS · Apple Silicon（M 系列） | [查看发布页](https://github.com/SWUST-le/MetricBox/releases) | 解压并移入“应用程序” |
+| macOS · Intel | [查看发布页](https://github.com/SWUST-le/MetricBox/releases) | 解压并移入“应用程序” |
+
+Mac 用户可在“关于本机”查看芯片。macOS 包未使用 Apple Developer ID 签名或公证，首次打开可能被系统拦截。Linux 桌面版在 Ubuntu 22.04 上构建。无桌面的服务器可[直接使用命令行](#从源码启动)。
 
 ## 界面与任务展示
 
-本节保留 **v0.7.1 的操作示例**，新版保存选项见上图，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条。
-截图来自隔离的 README 示例脚本库，不会覆盖日常保存的配置。窗口下方区域可拖动分隔条调整大小。
+![MetricBox v1.0.0 Windows 实际界面，显示图像质量任务和追加到已有表格的选项](docs/images/desktop.png)
 
-![MetricBox 可视化主界面：脚本库、任务分类和图像输入入口](docs/images/overview.jpg)
+- **第一次计算**　点击“添加常用指标”，在“图像输入与计算”中选择任务和输入文件，保留“新建文件”并点击“开始计算”。
+- **对比多次实验**　关闭已打开的工作簿，选择“追加到已有表格”，指定同一任务的历史结果。汇总和明细按实验编号排列，每次计算还会保存独立 JSON。
+- **运行自己的脚本**　点击“添加已有脚本”，选择 `.py`、`.pyw` 或 ZIP 压缩包。可单独指定 Python 环境和工作目录。
+
+下方操作示例使用合成数据，部分截图来自 v0.7.1。当前版本的保存选项见上图。
 
 ### 任务测试图像：合成图像去噪
 
@@ -86,21 +94,44 @@ python builtin_scripts/quality.py --pred examples/readme_demo/processed.png --ta
 
 ## 启动
 
-### Windows EXE（v0.10.0）
+### 桌面版启动与数据目录
 
-从 [GitHub Releases](https://github.com/SWUST-le/MetricBox/releases/latest) 下载 `MetricBox.exe`，双击启动。
-这是 Windows 64 位单文件程序，已包含 Python、Tkinter 和九组内置指标所需的依赖，无需另装 Python。
-首次启动需解压运行资源，可能稍等几秒。点击“添加常用指标”即可导入内置脚本。
+Windows 首次启动需等待几秒。macOS 请保留完整的 `MetricBox.app`。Linux 请保留解压后的整个目录，进入下载位置后运行以下命令。
 
-EXE 的脚本库默认保存在 `%LOCALAPPDATA%\MetricBox\data`，更新或移动 EXE 后仍可恢复。
-源码版仍使用项目内的 `data/`；可设置 `METRICBOX_DATA_DIR` 指向已有数据目录。
-自定义脚本需要额外依赖（如 PyTorch）时，在脚本编辑窗口选择已安装相应依赖的 `python.exe`。
+```bash
+tar -xzf MetricBox-Linux-x64.tar.gz
+./MetricBox/MetricBox
+```
+
+若 Linux 界面显示方框，请安装中文字体，例如 Ubuntu 的 `fonts-noto-cjk`。
+
+| 版本 | 脚本库和结果的默认目录 |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\MetricBox\data` |
+| Linux | `$XDG_DATA_HOME/MetricBox/data`，默认 `~/.local/share/MetricBox/data` |
+| macOS | `~/Library/Application Support/MetricBox/data` |
+| 源码 | 项目内的 `data/` |
+
+可设置 `METRICBOX_DATA_DIR` 指定目录。切换系统后请检查已有脚本的绝对路径和解释器路径。
 
 ### 从源码启动
 
-需要 Python 3.10 或以上，且包含 Tkinter（常见 Windows Python / Anaconda 安装自带）。
+桌面界面需要 Python 3.10 或以上及 Tkinter。Linux 和 macOS 可在仓库根目录使用虚拟环境。Ubuntu 如缺少 Tkinter 或 venv，可安装 `python3-tk` 和 `python3-venv`。
 
-在本目录运行：
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-metrics.txt
+python main.py
+```
+
+**无图形界面的 Linux 服务器**可跳过最后的桌面启动命令，直接运行指标脚本。例如用仓库样例计算图像质量并导出结果。
+
+```bash
+python builtin_scripts/quality.py --target examples/readme_demo/reference.png --pred examples/readme_demo/processed.png --output data/quality.json --xlsx data/quality.xlsx
+```
+
+Windows 在项目目录运行以下命令。
 
 ```powershell
 python main.py
@@ -162,7 +193,7 @@ Windows 也可以双击 `start.bat`。如果希望使用指定环境启动工具
 - `metricbox.ico`：Windows 多尺寸图标，包含 16–256 像素版本。
 - `generate_icon.py`：使用 Pillow 重建 PNG/ICO 的开发工具，执行 `python assets/generate_icon.py`。
 
-现有 `start.bat` 继续用于启动；本次没有打包为独立 EXE，批处理文件在资源管理器中的文件类型图标仍由 Windows 决定。
+Windows 源码版可用 `start.bat` 启动。
 
 ### v0.6.1：不同图片格式的目录配对
 
@@ -442,7 +473,7 @@ python -m pip install -r requirements-metrics.txt
 导入后可以逐个编辑名称、参数及 Python 环境。移动或删除原 ZIP 后，已导入的脚本仍可使用。
 每次导入都会生成独立副本，重复导入同一个 ZIP 也会新增一组记录。ZIP 支持最多 5000 个条目，解压后总大小不超过 256 MB。
 
-添加你已有的 PyTorch 脚本时，在“Python 解释器”中选择对应 Conda 环境的 `python.exe`。
+添加你已有的 PyTorch 脚本时，在“Python 解释器”中选择对应 Conda 环境的解释器（Windows 选 `python.exe`，Linux 和 macOS 选 `bin/python`）。
 工具箱本身不需要 PyTorch，但被运行的脚本仍需要其所在环境具备相应依赖。
 
 ### 命令行参数
@@ -498,7 +529,7 @@ MetricBox/
 
 ## 数据与当前边界
 
-- 首次保存时创建 UTF-8 脚本库：源码版为本项目 `data/scripts.json`，EXE 版为 `%LOCALAPPDATA%\MetricBox\data\scripts.json`。
+- 首次保存时在[对应系统的数据目录](#桌面版启动与数据目录)创建 UTF-8 脚本库 `scripts.json`。
 - 单个脚本登记原文件绝对路径，ZIP 中的脚本登记解压后的路径。登记的文件被移动后会显示“文件缺失”，可编辑路径。
 - 保存使用临时文件替换，读取失败时以只读模式打开，避免覆盖损坏的原始数据。
 - 可以通过环境变量 `METRICBOX_DATA_DIR` 指定数据目录，或修改 `config.py`。
@@ -507,7 +538,7 @@ MetricBox/
 - 当前没有交互式标准输入，运行配置应通过命令行参数传入。
 - 界面最多显示最近 5000 行 / 50 万字符，保存日志会保存当前显示内容。
 - 点击运行会以当前用户权限执行本地脚本；适合登记你自己管理和信任的代码。
-- 当前使用独立进程继承系统环境；选择 Conda 的 `python.exe` 不等于执行 `conda activate`。
+- 当前使用独立进程继承系统环境；选择 Conda 解释器 不等于执行 `conda activate`。
   依赖特定激活环境变量的项目，建议先在其 Conda Prompt 中启动工具箱。
 
 ## 验证
@@ -522,7 +553,20 @@ python -m venv .venv-build
 ```
 
 产物位于 `dist/MetricBox.exe`。EXE 验证覆盖九组内置脚本、真实图像指标、进度、Excel 导出，
-以及两次独立启动后的脚本库恢复；验证数据使用临时目录。
+以及两次独立启动后的脚本库恢复。验证数据使用临时目录。
+
+Linux 和 macOS 在各自的 Python 虚拟环境中执行以下命令。
+
+```bash
+python -m pip install -r requirements-build.txt
+python -m PyInstaller --noconfirm MetricBox.spec
+if [ "$(uname)" = Darwin ]; then
+  python scripts/smoke_exe.py dist/MetricBox.app/Contents/MacOS/MetricBox
+else
+  python scripts/smoke_exe.py dist/MetricBox/MetricBox
+fi
+```
+
 GitHub Actions 会在主分支版本号或发布工作流变化时构建、验证并发布相应版本，Release 附带 SHA-256 校验文件。
 
 ```powershell
@@ -533,7 +577,7 @@ python -m unittest discover -s tests -v
 以及 Tkinter 的添加、编辑、筛选、持久化恢复和日志展示流程。界面测试需要可用的桌面会话。
 验证内置指标前需安装 `requirements-metrics.txt`；测试也覆盖已知数值、真实图像/标签输入、目录配对及 JSON/Excel 导出。
 
-快捷键：`Ctrl+N` 添加脚本，`Ctrl+F` 聚焦搜索；编辑窗口内 `Ctrl+Enter` 保存，`Esc` 取消。
+快捷键：`Ctrl+N` 添加脚本，`Ctrl+F` 聚焦搜索（macOS 使用 `Command` 代替 `Ctrl`）。编辑窗口内 `Ctrl+Enter` 保存，`Esc` 取消。
 
 ## 开源许可
 
