@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: desktop-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   PYTHONUTF8: '1'
@@ -30,7 +30,7 @@ jobs:
           - {platform: Windows-x64, runner: windows-latest, arch: x64}
           - {platform: Linux-x64, runner: ubuntu-22.04, arch: x64}
           - {platform: macOS-Intel, runner: macos-15-intel, arch: x64}
-          - {platform: macOS-ARM64, runner: macos-15, arch: arm64}
+          - {platform: macOS-ARM64, runner: macos-26, arch: arm64}
     defaults:
       run:
         shell: bash
@@ -50,9 +50,27 @@ jobs:
           python -m pip install -r requirements-build.txt
           python -c "import tkinter,platform; print(platform.machine(), tkinter.TkVersion); assert platform.machine().lower() in ('amd64','x86_64') if '${{ matrix.arch }}' == 'x64' else platform.machine() == 'arm64'"
       - name: Run source tests
+        timeout-minutes: 8
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
             xvfb-run -a python -m unittest discover -s tests -v
+          elif [[ "$RUNNER_OS" == macOS ]]; then
+            python -u - <<'PY'
+          import faulthandler, sys, unittest
+          suite = unittest.defaultTestLoader.discover("tests")
+
+          class TimedResult(unittest.TextTestResult):
+              def startTest(self, test):
+                  super().startTest(test)
+                  faulthandler.dump_traceback_later(90, exit=True)
+
+              def stopTest(self, test):
+                  faulthandler.cancel_dump_traceback_later()
+                  super().stopTest(test)
+
+          result = unittest.TextTestRunner(verbosity=2, resultclass=TimedResult).run(suite)
+          sys.exit(not result.wasSuccessful())
+          PY
           else
             python -m unittest discover -s tests -v
           fi
