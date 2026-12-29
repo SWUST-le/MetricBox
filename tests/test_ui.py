@@ -15,6 +15,15 @@ from metricbox.storage import ScriptStore
 from metricbox.ui.script_dialog import ScriptDialog
 
 
+def pump_events(root):
+    if sys.platform == "darwin":
+        # Aqua can keep delivering native events indefinitely inside update().
+        root.after(25, root.quit)
+        root.mainloop()
+    else:
+        root.update()
+
+
 class DesktopFlowTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -24,22 +33,14 @@ class DesktopFlowTests(unittest.TestCase):
         if sys.platform != "darwin":
             self.root.withdraw()
         self.app = MetricBoxApp(self.root, self.base / "registry.json")
-        self.pump_events()
-
-    def pump_events(self):
-        if sys.platform == "darwin":
-            # Aqua can keep delivering native events indefinitely inside update().
-            self.root.after(25, self.root.quit)
-            self.root.mainloop()
-        else:
-            self.root.update()
+        pump_events(self.root)
 
     def tearDown(self):
         if self.app.runner.running:
             self.app.runner.stop()
             deadline = time.monotonic() + 12
             while self.app.runner.running and time.monotonic() < deadline:
-                self.pump_events()
+                pump_events(self.root)
                 time.sleep(0.02)
         self.app.close()
 
@@ -49,7 +50,7 @@ class DesktopFlowTests(unittest.TestCase):
     def finish_image_job(self):
         deadline = time.monotonic() + 20
         while self.app.active_entry is not None and time.monotonic() < deadline:
-            self.pump_events()
+            pump_events(self.root)
             time.sleep(0.02)
         self.assertIsNone(self.app.active_entry)
         self.assertIn("退出码 0", self.app.run_status.get())
@@ -175,7 +176,7 @@ class DesktopFlowTests(unittest.TestCase):
         output = self.app._image_output
         deadline = time.monotonic() + 15
         while self.app.active_entry is not None and time.monotonic() < deadline:
-            self.pump_events()
+            pump_events(self.root)
             time.sleep(0.02)
         self.assertIsNone(self.app.active_entry)
         self.assertFalse(output.exists())
@@ -197,7 +198,7 @@ class DesktopFlowTests(unittest.TestCase):
         dialog.values["category"].set("自定义任务")
         dialog.values["tags"].set("MAE， MSE, MAE")
         dialog.save_button.invoke()
-        self.pump_events()
+        pump_events(self.root)
         self.assertEqual(len(self.app.tree.get_children()), 1)
         self.assertEqual(self.app.selected_entry().tags, ["MAE", "MSE"])
         self.assertEqual(ScriptStore(self.app.store.path).load()[0].name, "指标示例")
@@ -206,12 +207,12 @@ class DesktopFlowTests(unittest.TestCase):
         dialog = self.dialog()
         dialog.description.insert("1.0", "用于误差测试")
         dialog.save_button.invoke()
-        self.pump_events()
+        pump_events(self.root)
         self.assertIn("用于误差测试", self.app.details.get("1.0", "end"))
         self.app.search_var.set("nothing-matches")
         self.assertEqual(self.app.tree.get_children(), ())
         self.app.search_var.set("mae")
-        self.pump_events()
+        pump_events(self.root)
         self.assertEqual(len(self.app.tree.get_children()), 1)
         self.app.set_category("自定义任务")
         self.assertEqual(len(self.app.tree.get_children()), 1)
@@ -219,7 +220,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.app.run_button.invoke()
         deadline = time.monotonic() + 12
         while self.app.active_entry is not None and time.monotonic() < deadline:
-            self.pump_events()
+            pump_events(self.root)
             time.sleep(0.02)
         self.assertIsNone(self.app.active_entry)
         self.assertIn("MAE = 0.125", self.app.log.get("1.0", "end"))
@@ -246,7 +247,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.assertEqual(str(dialog.save_button.cget("text")), "导入 ZIP 脚本")
         dialog.values["category"].set("批量指标")
         dialog.save_button.invoke()
-        self.pump_events()
+        pump_events(self.root)
         restored = ScriptStore(self.app.store.path).load()
         self.assertEqual([entry.name for entry in restored], ["评估/main", "other"])
         self.assertTrue(all(entry.available and entry.category == "批量指标" for entry in restored))
@@ -256,7 +257,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.app.run_button.invoke()
         deadline = time.monotonic() + 12
         while self.app.active_entry is not None and time.monotonic() < deadline:
-            self.pump_events()
+            pump_events(self.root)
             time.sleep(0.02)
         self.assertIsNone(self.app.active_entry)
         self.assertIn("退出码 0", self.app.run_status.get())
@@ -295,7 +296,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.app.start_entry(ScriptEntry(name="progress", path=str(script)))
         deadline = time.monotonic() + 10
         while self.app._progress_completed != 2 and time.monotonic() < deadline:
-            self.pump_events()
+            pump_events(self.root)
             time.sleep(.02)
         self.assertEqual(self.app._progress_completed, 2)
         self.assertEqual(float(self.app.progress_bar.cget("value")), 40)
@@ -303,7 +304,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.app.stop_script()
         deadline = time.monotonic() + 15
         while self.app.active_entry is not None and time.monotonic() < deadline:
-            self.pump_events()
+            pump_events(self.root)
             time.sleep(.02)
         self.assertIsNone(self.app.active_entry)
         self.assertIn("停止", self.app.progress_var.get())
@@ -374,7 +375,7 @@ class DesktopFlowTests(unittest.TestCase):
 
     def test_import_builtins_preserves_edits_and_runs_demo(self):
         self.app.builtin_button.invoke()
-        self.pump_events()
+        pump_events(self.root)
         self.assertEqual(len(self.app.store.entries), 9)
         entry = next(item for item in self.app.store.entries if "PSNR" in item.tags)
         entry.description = "用户的配置说明"
@@ -386,7 +387,7 @@ class DesktopFlowTests(unittest.TestCase):
         self.app.run_button.invoke()
         deadline = time.monotonic() + 15
         while self.app.active_entry is not None and time.monotonic() < deadline:
-            self.pump_events()
+            pump_events(self.root)
             time.sleep(0.02)
         self.assertIsNone(self.app.active_entry)
         self.assertIn('"SSIM"', self.app.log.get("1.0", "end"))
@@ -405,7 +406,7 @@ class DesktopFlowTests(unittest.TestCase):
         reopened = tk.Toplevel(self.root)
         reopened.withdraw()
         restored = MetricBoxApp(reopened, self.app.store.path)
-        self.pump_events()
+        pump_events(self.root)
         try:
             self.assertEqual(restored.selected_entry().id, entry.id)
             self.assertEqual(restored.tree.item(entry.id, "values")[-1], "文件缺失")

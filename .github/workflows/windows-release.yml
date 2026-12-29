@@ -48,7 +48,13 @@ jobs:
       - name: Install build dependencies
         run: |
           python -m pip install -r requirements-build.txt
-          python -c "import tkinter,platform; print(platform.machine(), tkinter.TkVersion); assert platform.machine().lower() in ('amd64','x86_64') if '${{ matrix.arch }}' == 'x64' else platform.machine() == 'arm64'"
+          python - <<'PY'
+          import platform, tkinter
+          arch = platform.machine().lower()
+          print(arch, tkinter.TkVersion)
+          expected = {"x64": ("amd64", "x86_64"), "arm64": ("arm64",)}
+          assert arch in expected["${{ matrix.arch }}"]
+          PY
       - name: Run source tests
         timeout-minutes: 8
         run: |
