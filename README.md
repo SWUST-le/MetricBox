@@ -4,16 +4,14 @@
 
 [![跨平台构建](https://github.com/SWUST-le/MetricBox/actions/workflows/windows-release.yml/badge.svg)](https://github.com/SWUST-le/MetricBox/actions/workflows/windows-release.yml) · [发布记录](https://github.com/SWUST-le/MetricBox/releases) · [SHA-256 校验文件](https://github.com/SWUST-le/MetricBox/releases/latest/download/SHA256SUMS.txt) · [从源码启动](#从源码启动)
 
-## 桌面版与源码
+## 下载桌面版 · v1.0.0
 
-**v1.0.0 正在进行[跨平台验证](https://github.com/SWUST-le/MetricBox/actions/workflows/windows-release.yml)。** 当前 Windows 稳定版可直接下载。Linux 和 Mac 用户可先[从源码启动](#从源码启动)，安装包将在四个平台均验证通过后出现在[发布页](https://github.com/SWUST-le/MetricBox/releases)。
-
-| 系统 | 下载入口 | 打包版启动方式 |
+| 系统 | 下载安装包 | 启动方式 |
 | --- | --- | --- |
 | Windows · x64 | [**下载 EXE**](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox.exe) | 双击 `MetricBox.exe` |
-| Linux · x64 | [查看发布页](https://github.com/SWUST-le/MetricBox/releases) | 解压后运行 `./MetricBox/MetricBox` |
-| macOS · Apple Silicon（M 系列） | [查看发布页](https://github.com/SWUST-le/MetricBox/releases) | 解压并移入“应用程序” |
-| macOS · Intel | [查看发布页](https://github.com/SWUST-le/MetricBox/releases) | 解压并移入“应用程序” |
+| Linux · x64 | [**下载 TAR.GZ**](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox-Linux-x64.tar.gz) | 解压后运行 `./MetricBox/MetricBox` |
+| macOS · Apple Silicon（M 系列） | [**下载 ARM64 版**](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox-macOS-ARM64.zip) | 解压并移入“应用程序” |
+| macOS · Intel | [**下载 Intel 版**](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox-macOS-Intel.zip) | 解压并移入“应用程序” |
 
 Mac 用户可在“关于本机”查看芯片。macOS 包未使用 Apple Developer ID 签名或公证，首次打开可能被系统拦截。Linux 桌面版在 Ubuntu 22.04 上构建。无桌面的服务器可[直接使用命令行](#从源码启动)。
 
