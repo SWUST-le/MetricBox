@@ -6,7 +6,73 @@ from pathlib import Path
 import tempfile
 
 
-def write_xlsx(result, destination):
+def _append_experiment(existing, incoming):
+    from copy import copy
+    from openpyxl.utils import get_column_letter
+
+    if "汇总" not in existing or existing["汇总"]["B2"].value != "task":
+        raise ValueError("请选择 MetricBox 导出的工作簿")
+    summary = existing["汇总"]
+    if summary["C2"].value != incoming["汇总"]["C2"].value:
+        raise ValueError("已有表格的计算任务不同，请选择同一任务的表格或新建文件")
+    numbered = summary.max_column == 4
+    run = 2
+    if numbered:
+        ids = [cell.value for cell in summary["D"][1:]]
+        if not ids or any(type(value) is not int for value in ids):
+            raise ValueError("汇总表的实验编号无效")
+        run = max(ids) + 1
+
+    for source in incoming:
+        previous = f"混淆矩阵 {run - 1}" if source.title == "混淆矩阵" and numbered else source.title
+        if previous not in existing:
+            raise ValueError(f"工作簿缺少工作表：{source.title}")
+        # Class labels and matrix dimensions can change between runs.
+        matrix = source.title == "混淆矩阵"
+        if matrix:
+            if run == 2:
+                existing[source.title].title = "混淆矩阵 1"
+            target = existing.create_sheet(f"混淆矩阵 {run}")
+            target.freeze_panes = "B2"
+            target.sheet_view.showGridLines = False
+            start = 1
+        else:
+            target = existing[source.title]
+            expected = [cell.value for cell in source[1]]
+            if numbered:
+                expected.append("实验编号")
+            if [cell.value for cell in target[1]] != expected:
+                raise ValueError(f"工作表「{source.title}」列与本次结果不一致，请新建文件")
+            column = source.max_column + 1
+            if not numbered:
+                header = target.cell(1, column, "实验编号")
+                header.font = copy(target["A1"].font)
+                header.fill = copy(target["A1"].fill)
+                header.alignment = copy(target["A1"].alignment)
+                target.column_dimensions[get_column_letter(column)].width = 16
+                for index in range(2, target.max_row + 1):
+                    target.cell(index, column, 1)
+            start = 2
+        offset = 0 if matrix else target.max_row - 1
+        for key, dimension in source.column_dimensions.items():
+            dest = target.column_dimensions[key]
+            dest.width = max(dest.width, dimension.width)
+        for row in source.iter_rows(min_row=start):
+            index = offset + row[0].row
+            target.row_dimensions[index].height = source.row_dimensions[row[0].row].height
+            for cell in row:
+                dest = target.cell(index, cell.column, cell.value)
+                dest.data_type = cell.data_type
+                dest.font = copy(cell.font)
+                dest.alignment = copy(cell.alignment)
+                dest.fill = copy(cell.fill)
+                dest.number_format = cell.number_format
+            if not matrix:
+                target.cell(index, column, run)
+        target.auto_filter.ref = target.dimensions
+
+
+def write_xlsx(result, destination, append=False):
     from openpyxl import Workbook
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -92,13 +158,26 @@ def write_xlsx(result, destination):
               [[label, *row] for label, row in zip(result["labels"], result["confusion_matrix"])])
     destination = Path(destination)
     temporary = None
+    existing = None
     try:
+        if append:
+            from openpyxl import load_workbook
+            original = destination.stat()
+            with destination.open("rb") as stream:
+                existing = load_workbook(stream)
+            _append_experiment(existing, book)
         destination.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".xlsx", delete=False) as handle:
             temporary = Path(handle.name)
-        book.save(temporary)
+        (existing if append else book).save(temporary)
+        if append:
+            current = destination.stat()
+            if (current.st_mtime_ns, current.st_size) != (original.st_mtime_ns, original.st_size):
+                raise ValueError("表格在导出期间发生变化，请重试")
         os.replace(temporary, destination)
     finally:
         book.close()
+        if existing is not None:
+            existing.close()
         if temporary and temporary.exists():
             temporary.unlink()

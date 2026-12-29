@@ -5,12 +5,16 @@
 
 **[下载 Windows 64 位版](https://github.com/SWUST-le/MetricBox/releases/latest/download/MetricBox.exe)** · [查看发布记录](https://github.com/SWUST-le/MetricBox/releases)
 
-**v0.9.0 新增 ZIP 批量导入**。点击 **添加已有脚本**，选择单个 `.py`、`.pyw` 或一个 `.zip` 压缩包。
+**v0.10.0 支持将多次实验保存到同一张 Excel 表格。** 在“图像输入与计算”中选择 **新建文件** 或 **追加到已有表格**。汇总和明细按实验编号区分，每次计算保留独立的 JSON。
+
+![追加到已有表格的操作界面](docs/images/append-excel.png)
+
+**ZIP 批量导入**。点击 **添加已有脚本**，选择单个 `.py`、`.pyw` 或一个 `.zip` 压缩包。
 工具箱会识别文件类型，并显示对应的保存或导入按钮。[查看使用步骤](#第一次使用)
 
 ## 界面与任务展示
 
-以下是 **v0.7.1 的实际运行截图**，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条。
+本节保留 **v0.7.1 的操作示例**，新版保存选项见上图，包括透明图标、脚本分类、图像路径输入和带状态配色的进度条。
 截图来自隔离的 README 示例脚本库，不会覆盖日常保存的配置。窗口下方区域可拖动分隔条调整大小。
 
 ![MetricBox 可视化主界面：脚本库、任务分类和图像输入入口](docs/images/overview.jpg)
@@ -82,7 +86,7 @@ python builtin_scripts/quality.py --pred examples/readme_demo/processed.png --ta
 
 ## 启动
 
-### Windows EXE（v0.9.0）
+### Windows EXE（v0.10.0）
 
 从 [GitHub Releases](https://github.com/SWUST-le/MetricBox/releases/latest) 下载 `MetricBox.exe`，双击启动。
 这是 Windows 64 位单文件程序，已包含 Python、Tkinter 和九组内置指标所需的依赖，无需另装 Python。
@@ -320,8 +324,12 @@ python builtin_scripts/fusion_pair.py --image E:/fused --source-a E:/infrared --
 
 该入口只对所选真实路径执行计算，不使用 `--demo`，不会改动输入图像，也不改变脚本库中保存的参数。
 如果已登记同类内置脚本，则复用其 Python 解释器和工作目录；未登记时使用当前 Python 环境。
-结果文件名留空时每次生成唯一名称；手动指定时须是尚不存在的 `.xlsx` 或 `.json` 文件，避免覆盖历史结果。
-文件扩展名决定最终格式，选择 Excel 时还会保存同名 JSON，供界面读取和复现；两个文件均不会覆盖已有文件。
+在结果路径左侧选择保存方式。
+
+- **新建文件**（默认）可留空自动生成唯一名称，也可指定尚不存在的 `.xlsx` 或 `.json` 文件。Excel 会配套保存同名 JSON。
+- **追加到已有表格** 点击“选择已有表格…”打开同一任务的 MetricBox 工作簿。请先在 Excel 中关闭文件。后续计算沿用所选路径，汇总和明细按行追加，首次追加时原数据标为实验 1。混淆矩阵按实验分工作表保存。每次追加会另存独立 JSON。建议使用原始导出表，以免手工添加的 Excel 特殊对象在重新保存时丢失。
+
+命令行追加可使用 `--xlsx 已有表格.xlsx --append-xlsx`。如需配套 JSON，请为 `--output` 指定新文件名。
 
 ### Excel 输出
 

@@ -77,6 +77,23 @@ class DesktopFlowTests(unittest.TestCase):
         self.assertEqual(book["逐图明细"]["C2"].value, 16)
         book.close()
         self.assertIn(str(excel_output), self.app.image_results.get("1.0", "end"))
+        panel.save_mode.set("追加到已有表格")
+        panel.change_save_mode()
+        with patch("metricbox.ui.image_panel.filedialog.askopenfilename", return_value=str(excel_output)):
+            panel.output_button.invoke()
+        Image.fromarray(np.full((16, 16), 5, dtype=np.uint8)).save(processed)
+        panel.run_button.invoke()
+        second = self.app._image_output
+        self.finish_image_job()
+        self.assertNotEqual(output, second)
+        self.assertTrue(second.is_file())
+        self.assertEqual(json.loads(output.read_text(encoding="utf-8")), result)
+        book = load_workbook(BytesIO(excel_output.read_bytes()))
+        self.assertEqual([row[2] for row in list(book["逐图明细"].values)[1:]], [16, 25])
+        book.close()
+        panel.save_mode.set("新建文件")
+        panel.change_save_mode()
+        self.assertEqual(panel.output.get(), "")
         self.assertEqual(self.app.store.entries, [])
         self.assertFalse(self.app.store.path.exists())
 

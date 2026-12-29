@@ -51,9 +51,14 @@ class ImageInputPanel(ttk.Frame):
         self.original_label = self.original_controls[0]
         self.processed_controls = self._input_row(form, 2, "处理后图像", self.processed)
         self.source_b_controls = self._input_row(form, 3, "源图 B（双源融合）", self.source_b)
-        ttk.Label(form, text="结果文件（可选）", style="Panel.TLabel").grid(row=4, column=0, sticky="w", padx=(0, 12))
+        self.save_mode = tk.StringVar(value="新建文件")
+        mode = ttk.Combobox(form, textvariable=self.save_mode, values=["新建文件", "追加到已有表格"],
+                            width=15, state="readonly")
+        mode.grid(row=4, column=0, sticky="w", padx=(0, 12))
+        mode.bind("<<ComboboxSelected>>", self.change_save_mode)
         ttk.Entry(form, textvariable=self.output).grid(row=4, column=1, sticky="ew", pady=3)
-        ttk.Button(form, text="保存到…", command=self.browse_output).grid(row=4, column=2, columnspan=2, sticky="ew", padx=(6, 0))
+        self.output_button = ttk.Button(form, text="保存到…", command=self.browse_output)
+        self.output_button.grid(row=4, column=2, columnspan=2, sticky="ew", padx=(6, 0))
         options = ttk.Frame(form, style="Panel.TFrame")
         options.grid(row=5, column=0, columnspan=4, sticky="ew", pady=5)
         ttk.Label(options, text="动态范围", style="Panel.TLabel").pack(side="left")
@@ -63,7 +68,7 @@ class ImageInputPanel(ttk.Frame):
         self.threshold_input = ttk.Entry(options, textvariable=self.threshold, width=8)
         self.threshold_input.pack(side="left", padx=8)
         ttk.Label(options, text="输出格式", style="Panel.TLabel").pack(side="left", padx=(12, 0))
-        format_box = ttk.Combobox(options, textvariable=self.output_format, values=["xlsx", "json"], width=7, state="readonly")
+        self.format_box = format_box = ttk.Combobox(options, textvariable=self.output_format, values=["xlsx", "json"], width=7, state="readonly")
         format_box.pack(side="left", padx=8)
         format_box.bind("<<ComboboxSelected>>", self.change_output_format)
         self.output.trace_add("write", lambda *args: self.sync_output_format())
@@ -75,8 +80,11 @@ class ImageInputPanel(ttk.Frame):
             widget = ttk.Entry(self.extra_options, textvariable=variable, width=5)
             widget.pack(side="left", padx=(0, 16))
             self.extra_inputs.append(widget)
+        self.save_hint = ttk.Label(form, background=PANEL, foreground="#2359AD")
+        self.save_hint.grid(row=7, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        self.change_save_mode()
         hint = ttk.Label(form, textvariable=self.hint, background=PANEL, foreground=MUTED, wraplength=650)
-        hint.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(2, 0))
+        hint.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(2, 0))
         canvas.bind("<Configure>", lambda event: (canvas.itemconfigure(window, width=event.width),
                                                    hint.configure(wraplength=max(200, event.width - 35))))
         self.task.trace_add("write", lambda *args: self.update_task())
@@ -108,7 +116,29 @@ class ImageInputPanel(ttk.Frame):
         if path:
             variable.set(path)
 
+    @property
+    def append_excel(self):
+        return self.save_mode.get() == "追加到已有表格"
+
+    def change_save_mode(self, event=None):
+        self.format_box.configure(state="disabled" if self.append_excel else "readonly")
+        self.save_hint.configure(text="追加到同一任务的 Excel 表格，自动标注实验编号。请先在 Excel 中关闭该文件。"
+                                 if self.append_excel else "新建文件时可留空路径，自动生成文件名。也可切换到“追加到已有表格”。")
+        if self.append_excel:
+            self.output_format.set("xlsx")
+            if not self.output.get().lower().endswith(".xlsx"):
+                self.output.set("")
+        else:
+            self.output.set("")
+        self.output_button.configure(text="选择已有表格…" if self.append_excel else "保存到…")
+
     def browse_output(self):
+        if self.append_excel:
+            path = filedialog.askopenfilename(parent=self, title="选择同一指标的 MetricBox 工作簿",
+                                              filetypes=[("Excel 工作簿", "*.xlsx")])
+            if path:
+                self.output.set(path)
+            return
         types = [("Excel 工作簿", "*.xlsx"), ("JSON 结果", "*.json")]
         if self.output_format.get() == "json":
             types.reverse()
@@ -119,10 +149,13 @@ class ImageInputPanel(ttk.Frame):
 
     def sync_output_format(self):
         suffix = Path(self.output.get()).suffix.lower()
-        if suffix in (".xlsx", ".json"):
+        if not self.append_excel and suffix in (".xlsx", ".json"):
             self.output_format.set(suffix[1:])
 
     def change_output_format(self, event=None):
+        if self.append_excel and self.output_format.get() == "json":
+            self.save_mode.set("新建文件")
+            self.change_save_mode()
         if self.output.get().strip():
             self.output.set(str(Path(self.output.get()).with_suffix("." + self.output_format.get())))
 
@@ -157,7 +190,7 @@ class ImageInputPanel(ttk.Frame):
             "no_reference": "仅输入待评估的 8 位灰度图或目录，至少 3×3。统计亮度、对比度、清晰度与端点像素比例；不能单独代表视觉质量。",
             "detection": "原始输入选择真值 JSON，处理后输入选择预测 JSON。XYXY 框；P/R/F1 置信度阈值 0.5、IoU 0.5；AP 使用全部预测。",
             "fusion_pair": "原始图像栏选择源图 A，处理后图像栏选择融合图，第三栏选择源图 B。三路需同尺寸、8 位灰度且已配准，至少 11×11。",
-            "quality": "原图为参考、处理图为预测。目录允许相同相对主文件名的 JPG/PNG 跨格式配对；缺失或歧义会报错。尺寸须一致且至少 11×11。结果留空自动保存到 data/results。",
+            "quality": "原图为参考、处理图为预测。目录允许相同相对主文件名的 JPG/PNG 跨格式配对；缺失或歧义会报错。尺寸须一致且至少 11×11。",
             "segmentation": "原始输入应为真值掩膜，处理后输入为预测掩膜，均需灰度图。0/255 掩膜阈值用 127；0/1 掩膜用 0.5。",
             "fusion": "仅使用处理后的 8 位灰度融合图或目录，计算 EN、SD、SF；原始图像路径不参与该计算。",
         }[kind])

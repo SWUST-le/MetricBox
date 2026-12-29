@@ -9,6 +9,7 @@ def main(kind, argv=None):
     parser = argparse.ArgumentParser(description="MetricBox 图像处理指标")
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--append-xlsx", action="store_true", help="追加至已有同任务 Excel 工作簿")
     parser.add_argument("--xlsx", type=Path)
     if kind == "no_reference":
         parser.add_argument("--image", type=Path)

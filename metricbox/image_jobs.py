@@ -19,7 +19,7 @@ class ImageJob:
 
 def prepare_image_job(kind, original, processed, output, threshold, data_range,
                       result_dir, template=None, output_format="json", source_b="",
-                      num_classes="2", ignore_label="", edge_radius="1"):
+                      num_classes="2", ignore_label="", edge_radius="1", append_excel=False):
     if kind not in ("quality", "segmentation", "fusion", "fusion_pair", "detection", "semantic", "edges", "no_reference"):
         raise ValueError("请选择支持的图像指标")
 
@@ -56,11 +56,16 @@ def prepare_image_job(kind, original, processed, output, threshold, data_range,
         destination = Path(result_dir).resolve() / name
     if destination in (prediction, reference, second_source) or destination.is_dir():
         raise ValueError("结果文件不能覆盖输入文件或目录")
-    if destination.exists():
+    if append_excel:
+        if not output.strip() or output_format != "xlsx" or not destination.is_file():
+            raise ValueError("请选择已有的 MetricBox Excel 工作簿（.xlsx）")
+    elif destination.exists():
         raise ValueError("结果文件已存在，请选择新文件名，避免覆盖历史结果")
     xlsx_output = destination if output_format == "xlsx" else None
     if xlsx_output:
         destination = destination.with_suffix(".json")
+        if append_excel:
+            destination = destination.with_name(f"{destination.stem}_{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:8]}.json")
         if destination.exists() or destination in (prediction, reference, second_source):
             raise ValueError("配套 JSON 文件已存在或与输入重复，请选择新文件名")
     arguments = ["--image", str(prediction)] if kind in ("fusion", "no_reference") else [
@@ -95,5 +100,7 @@ def prepare_image_job(kind, original, processed, output, threshold, data_range,
     arguments += ["--output", str(destination)]
     if xlsx_output:
         arguments += ["--xlsx", str(xlsx_output)]
+    if append_excel:
+        arguments.append("--append-xlsx")
     default = next(entry for entry in builtin_entries() if Path(entry.path).stem == kind)
     return ImageJob(replace(template or default, arguments=arguments), destination, xlsx_output)

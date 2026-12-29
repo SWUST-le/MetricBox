@@ -54,6 +54,13 @@ class ExcelExportTests(unittest.TestCase):
         self.assertEqual(job.xlsx_output.suffix, ".xlsx")
         self.assertEqual(job.output, job.xlsx_output.with_suffix(".json"))
         self.assertIn("--xlsx", job.entry.arguments)
+        job.xlsx_output.touch()
+        job.output.write_text("old")
+        appended = prepare_image_job("quality", str(image), str(image), str(job.xlsx_output),
+                                     "127", "255", self.base, append_excel=True)
+        self.assertIn("--append-xlsx", appended.entry.arguments)
+        self.assertNotEqual(appended.output, job.output)
+        self.assertEqual(appended.xlsx_output, job.xlsx_output)
         (self.base / "existing.json").write_text("old")
         with self.assertRaises(ValueError):
             prepare(str(self.base / "existing.xlsx"))
@@ -64,6 +71,28 @@ class ExcelExportTests(unittest.TestCase):
 class ExcelCLITests(unittest.TestCase):
     setUp = test_metrics.MetricCLITests.setUp
     run_script = test_metrics.MetricCLITests.run_script
+
+    def test_append_history(self):
+        for task, detail in (("quality", "逐图明细"), ("classification", "逐类指标")):
+            path = self.base / f"{task}.xlsx"
+            self.run_script(task, "--demo", "--xlsx", path)
+            for _ in range(2):
+                self.run_script(task, "--demo", "--xlsx", path, "--append-xlsx")
+            saved = path.read_bytes()
+            book = load_workbook(BytesIO(saved))
+            for name in ("汇总", detail):
+                page = book[name]
+                rows = list(page.values)
+                self.assertEqual(rows[0][-1], "实验编号")
+                self.assertEqual([r[-1] for r in rows[1:]], [i for i in (1, 2, 3) for _ in range(len(rows)//3)])
+                self.assertEqual(page.auto_filter.ref, page.dimensions)
+            if task == "classification":
+                for i in range(1, 4):
+                    self.assertEqual(book[f"混淆矩阵 {i}"]["C4"].value, 1)
+            book.close()
+            self.run_script("fusion", "--demo", "--xlsx", path, "--append-xlsx", success=False)
+            self.assertEqual(saved, path.read_bytes())
+
     def test_excel_cli_all_tasks_and_classification_matrix(self):
         for kind in ("quality", "segmentation", "fusion", "classification"):
             output = self.base / f"{kind}.xlsx"

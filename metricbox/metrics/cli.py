@@ -21,6 +21,11 @@ def save_result(result, args, used_paths):
     report_stage("正在准备导出结果")
     text = json.dumps(json_safe(result), ensure_ascii=False, indent=2, allow_nan=False)
     destinations = [path for path in (args.output, args.xlsx) if path is not None]
+    if args.append_xlsx:
+        if not any(path.suffix.lower() == ".xlsx" for path in destinations):
+            raise ValueError("追加时须指定已有 Excel 工作簿")
+        if args.output and args.output.suffix.lower() == ".json" and args.output.exists():
+            raise ValueError("配套 JSON 已存在，请指定新路径")
     if args.xlsx and args.xlsx.suffix.lower() != ".xlsx":
         raise ValueError("--xlsx 文件须使用 .xlsx 扩展名")
     if args.output and args.output.suffix.lower() not in (".json", ".xlsx"):
@@ -34,7 +39,7 @@ def save_result(result, args, used_paths):
         if path.suffix.lower() == ".xlsx":
             report_stage("正在导出 Excel")
             from .excel import write_xlsx
-            write_xlsx(json_safe(result), path)
+            write_xlsx(json_safe(result), path, append=args.append_xlsx)
     if args.output and args.output.suffix.lower() == ".json":
         report_stage("正在保存 JSON")
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -95,6 +100,7 @@ def main(kind, argv=None):
     parser = argparse.ArgumentParser(description=f"MetricBox 内置指标：{kind}（默认不运行演示，须显式 --demo）")
     parser.add_argument("--demo", action="store_true", help="使用内存中的演示数据，不代表真实评估")
     parser.add_argument("--output", type=Path, help="保存 JSON 或 XLSX 结果（按扩展名选择）")
+    parser.add_argument("--append-xlsx", action="store_true", help="追加至已有同任务 Excel 工作簿")
     parser.add_argument("--xlsx", type=Path, help="额外保存 Excel .xlsx，可与 --output 的 JSON 同时使用")
     if kind == "fusion":
         parser.add_argument("--image", type=Path, help="8 位灰度融合图或目录")
